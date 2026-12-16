@@ -1,0 +1,120 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+export class ShopeeError extends Error {
+  constructor(path, detail, status = 502) {
+    super(`Shopee (${path}): ${detail}`);
+    this.status = status;
+  }
+}
+
+export function createShopee(config, fetcher = fetch) {
+  const { partnerId, partnerKey, shopId, origin, redirectUrl, dataDir, seedToken } = config;
+  const tokenFile = join(dataDir, 'shopee-tokens.json');
+  let pendingRefresh;
+
+  function signedUrl(path, { query = {}, tokens } = {}) {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const shopSignature = tokens ? `${tokens.accessToken}${shopId}` : '';
+    const sign = createHmac('sha256', partnerKey)
+      .update(`${partnerId}${path}${timestamp}${shopSignature}`)
+      .digest('hex');
+    const url = new URL(path, origin);
+    url.search = new URLSearchParams({ ...query, partner_id: partnerId, timestamp, sign });
+    if (tokens) {
+      url.searchParams.set('shop_id', shopId);
+      url.searchParams.set('access_token', tokens.accessToken);
+    }
+    return url;
+  }
+
+  async function request(path, options = {}) {
+    const url = signedUrl(path, options);
+    const body = options.body && JSON.stringify({ ...options.body, partner_id: partnerId, shop_id: shopId });
+    let result;
+    let response;
+    try {
+      response = await fetcher(url, {
+        method: body ? 'POST' : 'GET',
+        headers: body ? { 'content-type': 'application/json' } : undefined,
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000)
+      });
+      result = await response.json();
+    } catch {
+      throw new ShopeeError(path, 'falha de rede ou resposta inválida');
+    }
+    if (!response.ok || !result || typeof result !== 'object' || result.error || result.warning) {
+      const details = [response.ok ? '' : `HTTP ${response.status}`, result?.error,
+        result?.warning ? 'resposta parcial' : '', result?.request_id].filter(Boolean);
+      throw new ShopeeError(path, details.join(' · ') || 'resposta inválida');
+    }
+    return result.response ?? result;
+  }
+
+  async function storedTokens() {
+    let tokens;
+    try {
+      tokens = JSON.parse(await readFile(tokenFile, 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return seedToken ? { refreshToken: seedToken } : null;
+    }
+    return tokens.partnerId === partnerId && tokens.shopId === shopId && tokens.origin === origin ? tokens : null;
+  }
+
+  async function saveTokens(result) {
+    if (typeof result.access_token !== 'string' || !result.access_token ||
+        typeof result.refresh_token !== 'string' || !result.refresh_token ||
+        !Number.isFinite(result.expire_in) || result.expire_in <= 0) {
+      throw new ShopeeError('auth', 'resposta de autorização incompleta');
+    }
+    const tokens = {
+      partnerId, shopId, origin,
+      accessToken: result.access_token,
+      refreshToken: result.refresh_token,
+      expiresAt: Date.now() + result.expire_in * 1000
+    };
+    const temporary = join(dataDir, `tokens-${randomUUID()}.tmp`);
+    await mkdir(dataDir, { recursive: true, mode: 0o700 });
+    await writeFile(temporary, JSON.stringify(tokens), { mode: 0o600, flag: 'wx' });
+    await rename(temporary, tokenFile);
+    return tokens;
+  }
+
+  async function currentTokens() {
+    if (!pendingRefresh) {
+      pendingRefresh = (async () => {
+        const tokens = await storedTokens();
+        if (!tokens?.refreshToken) throw new ShopeeError('auth', 'autorize a loja primeiro', 409);
+        if (tokens.expiresAt > Date.now() + 60_000) return tokens;
+        const result = await request('/api/v2/auth/access_token/get', {
+          body: { refresh_token: tokens.refreshToken }
+        });
+        return saveTokens(result);
+      })().finally(() => { pendingRefresh = undefined; });
+    }
+    return pendingRefresh;
+  }
+
+  return {
+    async hasTokens() { return Boolean((await storedTokens())?.refreshToken); },
+    authorizeUrl(state) {
+      const redirect = new URL(redirectUrl);
+      redirect.searchParams.set('state', state);
+      return signedUrl('/api/v2/shop/auth_partner', { query: { redirect: redirect.href } });
+    },
+    async exchange(code) {
+      if (pendingRefresh) await pendingRefresh.catch(() => {});
+      pendingRefresh = request('/api/v2/auth/token/get', { body: { code } })
+        .then(saveTokens)
+        .finally(() => { pendingRefresh = undefined; });
+      await pendingRefresh;
+    },
+    async get(path, query) {
+      return request(`/api/v2/${path}`, { query, tokens: await currentTokens() });
+    }
+  };
+}

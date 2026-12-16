@@ -1,0 +1,39 @@
+# Gabits Ads Manager
+
+Painel de consulta de Shopee Ads para a GabitsStore. Exibe investimento, receita atribuída e direta, ROAS, CTR, CPC, ACOS direto e pedidos diretos. Cruza as configurações das campanhas de produto com o catálogo para indicar itens que valem uma avaliação.
+
+## Rodar
+
+Use Node.js 22.9 ou posterior. O projeto roda sem instalar dependências.
+
+```sh
+npm start
+```
+
+Abra http://127.0.0.1:3000 para usar os dados de exemplo. O painel e a API local são servidos pelo mesmo endereço.
+
+## Conectar a loja
+
+1. Copie `.env.example` para `.env` e configure `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY` e `SHOPEE_SHOP_ID` do app de produção. Defina `APP_USER` e uma senha exclusiva de pelo menos 16 caracteres em `APP_PASSWORD`.
+2. Se já tem o **refresh token atual** para esse mesmo app e loja, defina `SHOPEE_REFRESH_TOKEN`. O primeiro relatório troca esse token por um novo par. Nas próximas consultas o servidor usa o par salvo. Evite usar o mesmo refresh token simultaneamente em duas instalações.
+3. Para autorizar pelo painel, configure o endereço HTTPS do painel seguido de `/api/shopee/callback` em `SHOPEE_REDIRECT_URL` e cadastre o domínio no aplicativo da Shopee. Use **Autorizar loja** e confirme na Shopee com a conta da loja configurada.
+4. Execute `npm start`, entre no painel, selecione até 30 dias e clique em **Consultar Shopee**.
+
+Use um único processo Node e armazenamento privado e persistente em `DATA_DIR` para preservar a autorização. Em servidor remoto, publique o painel atrás de HTTPS. O painel usa autenticação HTTP Basic. Guarde as credenciais no ambiente do servidor e exclua o arquivo `.env` da publicação. O relatório consulta a API sob demanda.
+
+## Como interpretar
+
+- Informe a margem de contribuição percentual antes da publicidade, descontando custos do produto, taxas e impostos. O resultado estimado usa a receita direta multiplicada por essa margem, menos o investimento. A margem é uma estimativa global para o período e não é conciliação financeira.
+- As recomendações usam o resultado estimado e a margem alvo depois dos anúncios. Campanhas com menos de 30 cliques aguardam mais dados. Produtos com pelo menos cinco vendas e margem informada acima da meta são candidatos a teste, sujeitos à revisão da cobertura das campanhas. Esses limiares são heurísticas iniciais.
+- Vendas, visualizações e favoritos vêm dos contadores do catálogo. Seus valores podem abranger um período diferente do filtro de Ads. A cobertura desta versão é a das campanhas de produto retornadas pelos endpoints consultados. Campanhas disponíveis somente por outros endpoints ficam fora dessa cobertura.
+- A aplicação realiza consultas e recomenda ações no painel. A decisão e execução de alterações nos anúncios ficam na Shopee.
+
+## Verificação
+
+```sh
+npm test
+```
+
+Os testes usam respostas simuladas para verificar a assinatura, a renovação concorrente e o fluxo do relatório. Confira permissões e campos com dados da sua loja na primeira consulta.
+
+[Guia de autorização da Shopee](https://open.shopee.com/developer-guide/20) · [Referência de métricas diárias de campanhas de produto](https://open.shopee.com/documents/v2/v2.ads.get_product_campaign_daily_performance)
