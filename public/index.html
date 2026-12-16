@@ -3,52 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#2d15f5">
+  <meta name="theme-color" content="#171433">
   <title>Gabits Ads Manager</title>
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <header>
-    <div class="wrap masthead">
-      <a class="brand" href="/" aria-label="Gabits Ads Manager, início">
-        <span class="brand-mark" aria-hidden="true">G</span>
-        <span>Gabits <strong>Ads Manager</strong></span>
-      </a>
-      <div class="connection"><span id="connection">Verificando a conexão…</span><a id="connect" class="button secondary" href="/api/shopee/connect" hidden>Autorizar loja</a></div>
+  <a class="skip" href="#overview">Ir para o painel</a>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong>Gabits</strong><small>Ads Manager</small></span></a>
+    <nav aria-label="Navegação principal">
+      <a href="#overview" aria-current="location"><span class="nav-icon icon-grid" aria-hidden="true"></span>Visão geral</a>
+      <a href="#campaign-section"><span class="nav-icon icon-ad" aria-hidden="true"></span>Campanhas</a>
+      <a href="#product-section"><span class="nav-icon icon-box" aria-hidden="true"></span>Produtos</a>
+      <a href="#integration"><span class="nav-icon icon-link" aria-hidden="true"></span>Integração Shopee</a>
+    </nav>
+    <div class="shop"><span class="shop-mark" aria-hidden="true">G</span><span><strong>GabitsStore</strong><small>Shopee Brasil</small></span></div>
+  </aside>
+
+  <main>
+    <header class="top"><span>Publicidade <b>/</b> Visão geral</span><span class="source" id="source">Dados de exemplo</span></header>
+    <div class="workspace">
+      <section class="intro" id="overview" aria-labelledby="heading">
+        <div><h1 id="heading">Desempenho dos anúncios</h1><p>Acompanhe o investimento, o retorno e o próximo passo de cada campanha.</p></div>
+        <a class="button secondary" href="#integration">Ver integração</a>
+      </section>
+
+      <section class="cards" id="summary" aria-label="Indicadores"></section>
+      <div class="analytics">
+        <section class="panel comparison">
+          <div class="section-heading"><div><h2>Retorno por campanha</h2><p>Investimento e receita direta atribuída pela Shopee.</p></div></div>
+          <div class="legend"><span><i></i>Investimento</span><span><i></i>Receita direta</span></div>
+          <div id="chart" class="chart" aria-label="Comparativo de investimento e receita direta por campanha"></div>
+        </section>
+        <section class="panel decisions">
+          <div class="section-heading"><div><h2>Próximas ações</h2><p>Recomendações para revisão manual.</p></div></div>
+          <ul id="decisions" class="decision-list"></ul>
+        </section>
+      </div>
+
+      <section class="panel table-panel" id="campaign-section">
+        <div class="section-heading">
+          <div><h2>Campanhas</h2><p>O resultado estimado usa a margem informada e o investimento.</p></div>
+          <label>Mostrar <select id="campaign-filter"><option value="all">Todas as campanhas</option><option value="running">Ativas</option><option value="review">Para revisar</option></select></label>
+        </div>
+        <form class="margin-form" id="margin-form">
+          <label>Margem antes de Ads (%)<input id="margin" type="number" min="-100" max="100" step="0.01" placeholder="48% no exemplo"></label>
+          <label>Margem alvo (%)<input id="target" type="number" min="0" max="100" step="0.01" value="20" required></label>
+          <p>Desconte taxas, impostos e custos ao calcular a margem antes dos anúncios.</p>
+        </form>
+        <div class="scroll" tabindex="0" role="region" aria-label="Tabela de campanhas">
+          <table><thead><tr><th scope="col">Campanha</th><th scope="col">Investimento</th><th scope="col">Receita direta</th><th scope="col">ROAS direto</th><th scope="col">CTR</th><th scope="col">Pedidos diretos</th><th scope="col">Resultado estimado</th><th scope="col">Recomendação</th></tr></thead><tbody id="campaigns"></tbody></table>
+        </div>
+      </section>
+
+      <section class="panel table-panel" id="product-section">
+        <div class="section-heading"><div><h2>Produtos para avaliar</h2><p id="catalog-description"></p></div></div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Tabela de produtos">
+          <table><thead><tr><th scope="col">Produto</th><th scope="col">Vendas do item</th><th scope="col">Visualizações</th><th scope="col">Favoritos</th><th scope="col">Próximo passo</th></tr></thead><tbody id="products"></tbody></table>
+        </div>
+      </section>
+
+      <section class="panel integration" id="integration">
+        <div class="section-heading"><div><h2>Integração Shopee</h2><p id="connection">Verificando a conexão…</p></div><a id="connect" class="button secondary" href="/api/shopee/connect" hidden>Autorizar loja</a></div>
+        <form id="filters" class="controls">
+          <label>De<input id="start" type="date" required></label>
+          <label>Até<input id="end" type="date" required></label>
+          <button id="sync" type="submit" disabled>Consultar Shopee</button>
+          <button id="demo" class="secondary" type="button">Ver dados de exemplo</button>
+        </form>
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
     </div>
-  </header>
-  <main class="wrap">
-    <section class="intro">
-      <div><p class="eyebrow">GabitsStore · Shopee Ads</p><h1>Desempenho dos anúncios</h1><p>Acompanhe o retorno das campanhas e encontre produtos para testar.</p></div>
-      <span class="source" id="source">Dados de exemplo</span>
-    </section>
-    <form id="filters" class="panel controls">
-      <label>De <input id="start" type="date" required></label>
-      <label>Até <input id="end" type="date" required></label>
-      <label>Margem antes de Ads (%) <input id="margin" type="number" min="-100" max="100" step="0.01" placeholder="Informe a margem"></label>
-      <label>Margem alvo (%) <input id="target" type="number" min="0" max="100" step="0.01" value="20" required></label>
-      <button id="sync" type="submit" disabled>Consultar Shopee</button>
-      <button id="demo" class="secondary" type="button">Ver exemplo</button>
-      <p class="hint">Use a margem sobre a receita após taxas, impostos e custos variáveis. O painel aplica essa estimativa a todas as campanhas.</p>
-    </form>
-    <p id="status" role="status" aria-live="polite"></p>
-    <section class="cards" id="summary" aria-label="Indicadores"></section>
-    <section class="panel table-panel">
-      <div class="section-heading">
-        <div><h2>Campanhas</h2><p>O ROAS direto usa a receita do produto anunciado.</p></div>
-        <label>Mostrar <select id="campaign-filter"><option value="all">Todas</option><option value="running">Ativas</option><option value="review">Para revisar</option></select></label>
-      </div>
-      <div class="scroll">
-        <table><thead><tr><th>Campanha</th><th>Investimento</th><th>Receita direta</th><th>ROAS direto</th><th>CTR</th><th>Pedidos diretos</th><th>Resultado estimado</th><th>Recomendação</th></tr></thead><tbody id="campaigns"></tbody></table>
-      </div>
-    </section>
-    <section class="panel table-panel">
-      <div class="section-heading"><div><h2>Produtos para avaliar</h2><p id="catalog-description"></p></div></div>
-      <div class="scroll">
-        <table><thead><tr><th>Produto</th><th>Vendas do item</th><th>Visualizações</th><th>Favoritos</th><th>Próximo passo</th></tr></thead><tbody id="products"></tbody></table>
-      </div>
-    </section>
   </main>
 </body>
 </html>

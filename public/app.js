@@ -65,6 +65,40 @@ function emptyRow(columns, message) {
   return row;
 }
 
+function estimatedContribution(campaign, margin) {
+  return margin == null || campaign.directRevenue == null || campaign.spend == null
+    ? null : campaign.directRevenue * margin - campaign.spend;
+}
+
+function decisionCell(label, tone) {
+  const cell = element('td');
+  cell.append(element('span', label, `decision-tag ${tone}`));
+  return cell;
+}
+
+function renderChart(campaigns) {
+  const shown = campaigns.filter(campaign => campaign.spend != null && campaign.directRevenue != null)
+    .sort((a, b) => b.spend - a.spend).slice(0, 4);
+  const max = Math.max(1, ...shown.flatMap(campaign => [campaign.spend, campaign.directRevenue]));
+  const rows = shown.map(campaign => {
+    const row = element('div', null, 'chart-row');
+    row.append(element('strong', campaign.name));
+    for (const [label, value, tone] of [
+      ['Investimento', campaign.spend, ''], ['Receita direta', campaign.directRevenue, 'revenue']
+    ]) {
+      const bar = element('div', null, `chart-bar ${tone}`);
+      const meter = element('meter');
+      meter.max = max;
+      meter.value = value;
+      meter.setAttribute('aria-label', `${label} de ${campaign.name}`);
+      bar.append(meter, element('span', amount(value)));
+      row.append(bar);
+    }
+    return row;
+  });
+  byId('chart').replaceChildren(...(rows.length ? rows : [element('p', 'Sem métricas neste período.')]));
+}
+
 function render() {
   const marginInput = byId('margin');
   const targetInput = byId('target');
@@ -80,15 +114,25 @@ function render() {
     card('Investimento', amount(spend)),
     card('Receita atribuída', amount(revenue)),
     card('ROAS atribuído', roas(ratio(revenue, spend))),
-    card('ROAS direto', roas(ratio(directRevenue, spend))),
-    card('Pedidos diretos', format(sum(campaigns, 'directOrders')))
+    card('ROAS direto', roas(ratio(directRevenue, spend)))
   );
+
+  renderChart(campaigns);
+  const decisions = campaigns.filter(campaign => running.has(campaign.status)).slice(0, 4).map(campaign => {
+    const contribution = estimatedContribution(campaign, margin);
+    const [label, tone] = recommend(campaign, contribution, target);
+    const item = element('li');
+    item.append(element('strong', campaign.name), element('span', label, `decision-tag ${tone}`));
+    return item;
+  });
+  byId('decisions').replaceChildren(...(decisions.length ? decisions : [
+    element('li', 'Consulte um período com campanhas ativas para ver as recomendações.')
+  ]));
 
   const filter = byId('campaign-filter').value;
   const rows = [];
   for (const campaign of campaigns) {
-    const contribution = margin == null || campaign.directRevenue == null || campaign.spend == null
-      ? null : campaign.directRevenue * margin - campaign.spend;
+    const contribution = estimatedContribution(campaign, margin);
     const [recommendation, tone] = recommend(campaign, contribution, target);
     if (filter === 'running' && !running.has(campaign.status)) continue;
     if (filter === 'review' && tone !== 'review') continue;
@@ -103,7 +147,7 @@ function render() {
     ctr.append(element('small', `${format(campaign.clicks)} cliques · ${format(campaign.impressions)} exibições`));
     row.append(name, cost, element('td', amount(campaign.directRevenue), 'numeric'), returnCell,
       ctr, element('td', format(campaign.directOrders)), element('td', amount(contribution), 'numeric'),
-      element('td', recommendation, tone));
+      decisionCell(recommendation, tone));
     rows.push(row);
   }
   byId('campaigns').replaceChildren(...(rows.length ? rows : [emptyRow(8, 'Nenhuma campanha neste filtro.')]));
@@ -129,6 +173,7 @@ function showDemo() {
   report = demo;
   source = 'demo';
   byId('source').textContent = 'Dados de exemplo';
+  byId('margin').placeholder = '48% no exemplo';
   byId('status').textContent = 'Exemplo simulado. Sem margem informada, o exemplo usa 48%.';
   render();
 }
@@ -146,6 +191,10 @@ async function checkStatus() {
     liveAvailable = status.credentialsSaved;
     byId('sync').disabled = !liveAvailable;
     byId('connect').hidden = !status.canAuthorize;
+    if (status.review) {
+      byId('connection').textContent = 'Ambiente de avaliação com dados simulados.';
+      return;
+    }
     if (status.credentialsSaved) {
       byId('connection').textContent = 'Autorização configurada';
       byId('connect').textContent = 'Reautorizar loja';
@@ -169,6 +218,7 @@ byId('filters').addEventListener('submit', async event => {
     report = await getJSON(`/api/report?${query}`);
     source = 'shopee';
     byId('source').textContent = 'Shopee · dados da loja';
+    byId('margin').placeholder = 'Informe a margem';
     byId('status').textContent = `Período consultado de ${query.get('start').split('-').reverse().join('/')} a ${query.get('end').split('-').reverse().join('/')}.`;
     render();
   } catch (error) {
@@ -179,7 +229,21 @@ byId('filters').addEventListener('submit', async event => {
     byId('demo').disabled = false;
   }
 });
-byId('demo').addEventListener('click', showDemo);
+byId('demo').addEventListener('click', () => {
+  showDemo();
+  location.hash = 'overview';
+});
+byId('margin-form').addEventListener('submit', event => event.preventDefault());
+const nav = [...document.querySelectorAll('.sidebar nav a')];
+function activeSection() {
+  const hash = location.hash || '#overview';
+  for (const link of nav) {
+    if (link.hash === hash) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+addEventListener('hashchange', activeSection);
+activeSection();
 for (const id of ['margin', 'target', 'campaign-filter']) byId(id).addEventListener('input', render);
 
 const todayBrazil = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' }).format(new Date());
