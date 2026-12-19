@@ -41,8 +41,10 @@ async function campaignIds(get) {
 
 async function catalog(get) {
   const ids = new Set();
+  let complete = true;
+  const markPartial = () => { complete = false; };
   for (let offset = 0; ; ) {
-    const page = await get('product/get_item_list', { item_status: 'NORMAL', offset, page_size: 100 });
+    const page = await get('product/get_item_list', { item_status: 'NORMAL', offset, page_size: 100 }, markPartial);
     for (const item of list(page, 'item')) ids.add(String(item.item_id));
     if (page.has_next_page === false) break;
     if (page.has_next_page !== true || !Number.isSafeInteger(page.next_offset) || page.next_offset <= offset) {
@@ -50,24 +52,38 @@ async function catalog(get) {
     }
     offset = page.next_offset;
   }
+
+  async function itemDetails(path, query) {
+    try {
+      const result = await get(path, query, markPartial);
+      return new Map(list(result, 'item_list').map(item => [String(item.item_id), item]));
+    } catch {
+      markPartial();
+      return new Map();
+    }
+  }
+
   const products = [];
   for (const idsBatch of batches([...ids], 50)) {
     const query = { item_id_list: idsBatch.join(',') };
     const [base, extra] = await Promise.all([
-      get('product/get_item_base_info', query),
-      get('product/get_item_extra_info', query)
+      itemDetails('product/get_item_base_info', query),
+      itemDetails('product/get_item_extra_info', query)
     ]);
-    const extraById = new Map(list(extra, 'item_list').map(item => [String(item.item_id), item]));
-    for (const item of list(base, 'item_list')) {
-      const id = String(item.item_id);
-      const info = extraById.get(id);
+    for (const id of idsBatch) {
+      const item = base.get(id);
+      const info = extra.get(id);
+      if (!item || !info) markPartial();
       products.push({
-        id, name: item.item_name,
-        sales: info?.sale ?? null, views: info?.views ?? null, likes: info?.likes ?? null
+        id,
+        name: item?.item_name ?? null,
+        sales: info?.sale ?? null,
+        views: info?.views ?? null,
+        likes: info?.likes ?? null
       });
     }
   }
-  return products;
+  return { products, complete };
 }
 
 export async function loadReport(get, start, end) {
@@ -106,10 +122,11 @@ export async function loadReport(get, start, end) {
       });
     }
   }
-  const products = await catalog(get);
+  const { products, complete } = await catalog(get).catch(() => ({ products: [], complete: false }));
   return {
     campaigns,
     products: products.filter(product => !advertised.has(product.id)),
-    coverageComplete
+    coverageComplete,
+    catalogComplete: complete
   };
 }

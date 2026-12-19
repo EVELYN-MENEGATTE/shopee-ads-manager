@@ -56,11 +56,13 @@ export function createShopee(config, fetcher = fetch) {
     } catch {
       throw new ShopeeError(path, `resposta fora do formato JSON (HTTP ${response.status}) em ${url.hostname}`);
     }
-    if (!response.ok || !result || typeof result !== 'object' || result.error || result.warning) {
+    if (!response.ok || !result || typeof result !== 'object' || result.error ||
+        (result.warning && !options.onWarning)) {
       const details = [response.ok ? '' : `HTTP ${response.status}`, result?.error,
         result?.warning ? 'resposta parcial' : '', result?.request_id].filter(Boolean);
       throw new ShopeeError(path, details.join(' · ') || 'resposta inválida');
     }
+    if (result.warning) options.onWarning(result.request_id);
     return result.response ?? result;
   }
 
@@ -115,8 +117,8 @@ export function createShopee(config, fetcher = fetch) {
         .finally(() => { pendingRefresh = undefined; });
       await pendingRefresh;
     },
-    async get(path, query) {
-      return request(`/api/v2/${path}`, { query, tokens: await currentTokens() });
+    async get(path, query, onWarning) {
+      return request(`/api/v2/${path}`, { query, onWarning, tokens: await currentTokens() });
     }
   };
 }

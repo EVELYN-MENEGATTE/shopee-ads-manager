@@ -94,7 +94,11 @@ test('protege o painel, recebe autorização e consulta campanhas paginadas e ca
         return Response.json({ response: { item: [{ item_id: 51 }, { item_id: 52 }], has_next_page: false } });
       case 'get_item_base_info':
         assert.equal(query.get('item_id_list'), '51,52');
-        return Response.json({ response: { item_list: [{ item_id: 51, item_name: 'Bandeira' }, { item_id: 52, item_name: 'Ecobag' }] } });
+        return Response.json({
+          warning: 'Partial item data',
+          request_id: 'mock-partial-catalog',
+          response: { item_list: [{ item_id: 51, item_name: 'Bandeira' }] }
+        });
       case 'get_item_extra_info':
         return Response.json({ response: { item_list: [{ item_id: 52, sale: 42, views: 300, likes: 15 }] } });
       default:
@@ -133,6 +137,7 @@ test('protege o painel, recebe autorização e consulta campanhas paginadas e ca
   assert.equal(body.campaigns[0].directRevenue, 115);
   assert.equal(body.campaigns[1].spend, null);
   assert.equal(body.coverageComplete, true);
-  assert.deepEqual(body.products, [{ id: '52', name: 'Ecobag', sales: 42, views: 300, likes: 15 }]);
+  assert.equal(body.catalogComplete, false);
+  assert.deepEqual(body.products, [{ id: '52', name: null, sales: 42, views: 300, likes: 15 }]);
   assert.doesNotMatch(JSON.stringify(body), /fixture-access|fixture-refresh/);
 });

@@ -105,7 +105,7 @@ function render() {
   const margin = !marginInput.validity.valid ? null : marginInput.value === ''
     ? (source === 'demo' ? 0.48 : null) : marginInput.valueAsNumber / 100;
   const target = targetInput.validity.valid ? targetInput.valueAsNumber / 100 : null;
-  const { campaigns, products, coverageComplete } = report;
+  const { campaigns, products, coverageComplete, catalogComplete = true } = report;
 
   const spend = sum(campaigns, 'spend');
   const revenue = sum(campaigns, 'revenue');
@@ -152,21 +152,24 @@ function render() {
   }
   byId('campaigns').replaceChildren(...(rows.length ? rows : [emptyRow(8, 'Nenhuma campanha neste filtro.')]));
 
-  byId('catalog-description').textContent = coverageComplete
+  const catalogMessage = catalogComplete
+    ? '' : 'A Shopee retornou dados incompletos do catálogo. Campos indisponíveis aparecem como —.';
+  const coverageMessage = coverageComplete
     ? 'Itens sem campanha ativa identificada nos anúncios de produto consultados, ordenados por vendas.'
     : 'Algumas campanhas vieram sem vínculo completo de produto. Confirme a cobertura no painel da Shopee.';
+  byId('catalog-description').textContent = [catalogMessage, coverageMessage].filter(Boolean).join(' ');
   const productRows = [...products]
     .sort((a, b) => (b.sales ?? -1) - (a.sales ?? -1) || (b.views ?? -1) - (a.views ?? -1))
     .map(product => {
       const row = element('tr');
-      const action = coverageComplete && product.sales >= 5 && margin != null && margin > target
+      const action = coverageComplete && catalogComplete && product.sales >= 5 && margin != null && margin > target
         ? 'Candidato a teste' : 'Avaliar demanda e margem';
       row.append(element('td', product.name || `Produto ${product.id}`),
         element('td', format(product.sales)), element('td', format(product.views)),
         element('td', format(product.likes)), element('td', action));
       return row;
     });
-  byId('products').replaceChildren(...(productRows.length ? productRows : [emptyRow(5, 'Nenhum produto para avaliar.')]));
+  byId('products').replaceChildren(...(productRows.length ? productRows : [emptyRow(5, catalogComplete ? 'Nenhum produto para avaliar.' : 'Dados do catálogo indisponíveis nesta consulta.')]));
 }
 
 function showDemo() {
