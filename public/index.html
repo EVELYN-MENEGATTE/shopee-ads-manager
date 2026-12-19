@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171433">
   <title>Gabits Ads Manager</title>
-  <link rel="stylesheet" href="./style.css?v=workflow-2">
-  <script type="module" src="./app.js?v=workflow-2"></script>
+  <link rel="stylesheet" href="./style.css?v=autosync-1">
+  <script type="module" src="./app.js?v=autosync-1"></script>
 </head>
 <body>
   <a class="skip" href="#overview">Ir para o painel</a>
@@ -16,14 +16,15 @@
       <a href="#overview" aria-current="location"><span class="nav-icon icon-grid" aria-hidden="true"></span>Visão geral</a>
       <a href="#campaign-section"><span class="nav-icon icon-ad" aria-hidden="true"></span>Campanhas</a>
       <a href="#product-section"><span class="nav-icon icon-box" aria-hidden="true"></span>Produtos</a>
+      <a href="#automation"><span class="nav-icon icon-grid" aria-hidden="true"></span>Histórico</a>
       <a href="#integration"><span class="nav-icon icon-link" aria-hidden="true"></span>Integração Shopee</a>
     </nav>
-    <div class="shop"><span class="shop-mark" aria-hidden="true">G</span><span><strong>GabitsStore</strong><small>Shopee Brasil</small></span></div>
+    <div class="shop"><span class="shop-mark" aria-hidden="true">G</span><span><strong id="shop-name">Minha loja</strong><small>Shopee Brasil</small></span></div>
   </aside>
 
   <main>
     <header class="top">
-      <span class="breadcrumb">GabitsStore <b>/</b> <strong id="section-name">Visão geral</strong></span>
+      <span class="breadcrumb"><span id="shop-context">Minha loja</span> <b>/</b> <strong id="section-name">Visão geral</strong></span>
       <span class="source" id="source" data-state="idle">Verificando conexão</span>
     </header>
     <div class="workspace">
@@ -79,7 +80,9 @@
           <label>Margem antes de Ads (%)<input id="margin" type="number" min="-100" max="100" step="0.01" placeholder="48% no exemplo"></label>
           <label>Margem alvo (%)<input id="target" type="number" min="0" max="100" step="0.01" value="20" required></label>
           <label>Gasto de revisão sem venda (R$)<input id="investment-floor" type="number" min="1" max="1000000" step="0.01" value="40" required></label>
-          <p>Desconte taxas, impostos e custos antes de informar a margem. Os valores gerais ficam neste navegador.</p>
+          <p>Desconte taxas, impostos e custos antes de informar a margem. Salve a margem geral para usá-la nas análises automáticas.</p>
+          <button id="save-global-settings" type="submit" hidden>Salvar no servidor</button>
+          <p id="settings-feedback" role="status" hidden></p>
         </form>
         </details>
         <div class="table-tools">
@@ -97,10 +100,10 @@
       </section>
 
       <section class="panel table-panel" id="product-section">
-        <div class="section-heading"><div><h2>Produtos para avaliar</h2><p id="catalog-description"></p></div></div>
+        <div class="section-heading"><div><h2>Produtos para avaliar</h2><p id="catalog-description"></p></div><button id="export-catalog" class="secondary" type="button" disabled>Exportar catálogo CSV</button></div>
         <div class="table-tools">
           <label>Buscar produto<input id="product-search" type="search" placeholder="Nome ou ID do produto"></label>
-          <label>Mostrar <select id="product-filter"><option value="all">Todos</option><option value="test">Candidatos a teste</option><option value="advertised">Com campanha ativa ou agendada</option><option value="unadvertised">Sem campanha identificada</option></select></label>
+          <label>Mostrar <select id="product-filter"><option value="all">Todos</option><option value="priority">Testes prioritários</option><option value="explore">Testes exploratórios</option><option value="review-ads">Revisar Ads anterior</option><option value="review-page">Revisar página</option><option value="advertised">Com campanha ativa ou agendada</option><option value="unadvertised">Sem campanha identificada</option></select></label>
           <label>Ordenar por<select id="product-sort"><option value="priority">Prioridade de teste</option><option value="sales">Mais vendas</option><option value="views">Mais visualizações</option></select></label>
           <button type="button" class="secondary reset-filters" id="product-clear" hidden>Limpar filtros</button>
         </div>
@@ -110,6 +113,17 @@
         <div class="pagination" aria-label="Paginação de produtos">
           <p id="product-count" aria-live="polite"></p>
           <div class="page-buttons"><button type="button" class="secondary" id="product-prev" aria-label="Página anterior de produtos">Anterior</button><button type="button" class="secondary" id="product-next" aria-label="Próxima página de produtos">Próxima</button></div>
+        </div>
+      </section>
+
+      <section class="panel table-panel" id="automation" hidden>
+        <div class="section-heading">
+          <div><h2>Atualização automática</h2><p id="automation-status" role="status"></p></div>
+          <span id="automation-next" class="source" data-state="idle"></span>
+        </div>
+        <div class="automation-queue" id="automation-queue"></div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Histórico de atualizações">
+          <table><thead><tr><th scope="col">Relatório de</th><th scope="col">Origem</th><th scope="col">Campanhas</th><th scope="col">Produtos</th><th scope="col">Investimento em 28 dias</th><th scope="col">Pedidos diretos</th></tr></thead><tbody id="automation-history"></tbody></table>
         </div>
       </section>
 

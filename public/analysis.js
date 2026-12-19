@@ -232,3 +232,29 @@ export function analyzeProducts(products, { margin, target, coverageComplete, pr
   }).sort((a, b) => Number(b.label === 'Candidato a teste') - Number(a.label === 'Candidato a teste') ||
     (b.demand ?? -1) - (a.demand ?? -1) || (b.product.sales ?? -1) - (a.product.sales ?? -1));
 }
+
+export function catalogPriorities(report, { margin = null, target = 0.2, profiles = {} } = {}) {
+  const products = [
+    ...report.products,
+    ...report.advertisedProducts.map(product => ({ ...product, advertised: true }))
+  ];
+  const paid = new Set(report.campaigns.filter(campaign => campaign.spend > 0)
+    .flatMap(campaign => campaign.productIds ?? []));
+  const order = ['priority', 'explore', 'existing', 'review-ads', 'review-page', 'restock', 'verify', 'observe'];
+  return analyzeProducts(products, { margin, target, profiles, coverageComplete: report.coverageComplete, campaigns: report.campaigns })
+    .map(entry => {
+      const { product } = entry;
+      const { sales, views, likes, stock } = product;
+      let group = 'observe';
+      if (stock === 0) group = 'restock';
+      else if (product.advertised) group = 'existing';
+      else if (paid.has(product.id)) group = 'review-ads';
+      else if (!report.coverageComplete || ![sales, views, likes].some(finite)) group = 'verify';
+      else if (sales === 0 && views >= 100) group = 'review-page';
+      else if (sales >= 25 && (views >= 100 || likes >= 30)) group = 'priority';
+      else if (sales >= 7 && (views >= 50 || likes >= 15)) group = 'explore';
+      return { ...entry, group };
+    })
+    .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) ||
+      (b.demand ?? -1) - (a.demand ?? -1) || (b.product.sales ?? -1) - (a.product.sales ?? -1));
+}

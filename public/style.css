@@ -224,3 +224,8 @@ main .integration .section-heading { padding-bottom: 1rem; }
   .results-table tbody .table-extra { display: none; }
   .details-button,.page-buttons button { min-height: 40px; }
 }
+#settings-feedback { flex-basis: 100%; font-weight: 600; }
+.automation-queue { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 1.05rem .9rem; }
+.automation-queue:empty { display: none; }
+.automation-queue button { min-height: 40px; }
+#automation-next { white-space: normal; max-width: 16rem; }

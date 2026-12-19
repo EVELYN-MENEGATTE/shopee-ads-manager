@@ -1,4 +1,4 @@
-import { analyzeCampaign, analyzeProducts, divide as ratio, isActive } from './analysis.js';
+import { analyzeCampaign, catalogPriorities, divide as ratio, isActive } from './analysis.js';
 
 const byId = id => document.getElementById(id);
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -36,6 +36,15 @@ const pages = { campaign: 1, product: 1 };
 const pageSize = 12;
 let liveAvailable = false;
 let loading = false;
+let serverAutomation = false;
+let serverPreferences;
+let lastHistoryDay = '';
+let statusTimer;
+const opportunityLabels = {
+  priority: 'Teste prioritário', explore: 'Teste exploratório', existing: 'Já vinculado a Ads',
+  'review-ads': 'Revisar Ads anterior', 'review-page': 'Revisar página', restock: 'Repor estoque',
+  verify: 'Confirmar dados', observe: 'Observar demanda'
+};
 let selection;
 let campaignResults = [];
 let productResults = [];
@@ -168,7 +177,8 @@ function displayCampaign(result) {
 function displayProduct(result) {
   const { product, demand, maximumCPA, testLimit, paidTotals, effectiveMargin } = result;
   const body = [
-    badge(result.label, result.label === 'Candidato a teste' ? 'good' : ''),
+    badge(opportunityLabels[result.group], result.group === 'priority' ? 'good' : ''),
+    ...(result.group === 'review-ads' ? [element('p', 'Já houve investimento vinculado a este produto no período. Revise o resultado pago antes de retestar.')] : []),
     element('p', result.reason),
     detailMetrics([
       ['Demanda no catálogo', demand == null ? '—' : `${demand}/100`],
@@ -256,7 +266,7 @@ function render() {
     renderProducts();
     return;
   }
-  const { campaigns, products, advertisedProducts = [], coverageComplete, catalogComplete = true } = report;
+  const { campaigns, coverageComplete, catalogComplete = true } = report;
   const asOf = source === 'demo' ? '2026-12-19' : todayBrazil;
   const campaignProfiles = profileSet('campaign');
 
@@ -294,8 +304,9 @@ function render() {
     ? 'Histórico do catálogo e vínculo dos produtos com Ads.'
     : 'Algumas campanhas vieram sem vínculo completo. Confira a cobertura na Shopee antes de anunciar.';
   byId('catalog-description').textContent = [catalogMessage, coverageMessage].filter(Boolean).join(' ');
-  productResults = analyzeProducts([...products, ...advertisedProducts.map(product => ({ ...product, advertised: true }))],
-    { margin, target, coverageComplete, profiles: profileSet('product'), campaigns });
+  productResults = catalogPriorities({ ...report, advertisedProducts: report.advertisedProducts ?? [] },
+    { margin, target, profiles: profileSet('product') });
+  byId('export-catalog').disabled = source !== 'shopee';
   byId('margin-notice').hidden = source !== 'shopee' || margin != null || !campaigns.some(isActive);
   byId('economics-summary').textContent = margin == null ? 'Margem geral pendente'
     : `Margem ${percent(margin)} · meta ${percent(target)}`;
@@ -362,24 +373,24 @@ function renderProducts() {
   const query = normalize(byId('product-search').value);
   const filter = byId('product-filter').value;
   const sort = byId('product-sort').value;
-  const rows = productResults.filter(({ product, label }) => {
+  const rows = productResults.filter(({ product, group }) => {
     if (!normalize(`${product.name ?? ''} ${product.id}`).includes(query)) return false;
-    if (filter === 'test') return label === 'Candidato a teste';
     if (filter === 'advertised') return Boolean(product.advertised);
     if (filter === 'unadvertised') return !product.advertised;
-    return true;
+    return filter === 'all' || group === filter;
   });
   if (sort === 'sales' || sort === 'views') {
     rows.sort((a, b) => (b.product[sort] ?? -1) - (a.product[sort] ?? -1));
   }
   byId('product-clear').hidden = !query && filter === 'all' && sort === 'priority';
-  const rendered = paginate(rows, 'product', productResults.length).map(({ product, label, demand }) => {
+  const rendered = paginate(rows, 'product', productResults.length).map(({ product, group, demand }) => {
+    const label = opportunityLabels[group];
     const row = resultRow();
     const name = dataCell('', product.name || `Produto ${product.id}`);
     if (demand != null) name.append(element('small', `Demanda ${demand}/100`));
     row.append(name, dataCell('Vendas do item', format(product.sales)), dataCell('Visualizações', format(product.views)),
       dataCell('Favoritos', format(product.likes), 'table-extra'),
-      decisionCell(label, label === 'Candidato a teste' ? 'good' : ''), detailCell('product', product.id));
+      decisionCell(label, group === 'priority' ? 'good' : group.startsWith('review') ? 'review' : ''), detailCell('product', product.id));
     return row;
   });
   byId('products').replaceChildren(...(rendered.length ? rendered : [
@@ -399,9 +410,10 @@ function setStatus(label, state = '') {
 }
 
 function applyPreferences() {
-  byId('margin').value = preferences.margin ?? '';
-  byId('target').value = preferences.target ?? '20';
-  byId('investment-floor').value = preferences.investmentFloor ?? '40';
+  const settings = serverPreferences ?? preferences;
+  byId('margin').value = settings.margin ?? '';
+  byId('target').value = settings.target ?? '20';
+  byId('investment-floor').value = settings.investmentFloor ?? '40';
 }
 
 function savePreferences() {
@@ -447,14 +459,18 @@ function showDemo(label = 'Dados simulados para explorar o painel.') {
   render();
 }
 
-async function getJSON(path) {
-  const response = await fetch(path);
+async function getJSON(path, options) {
+  const response = await fetch(path, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Falha ao consultar o servidor.');
+  if (!response.ok) {
+    const error = new Error(data.error || 'Falha ao consultar o servidor.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
-async function queryShopee() {
+async function queryShopee(refresh = false) {
   if (!liveAvailable || loading) return;
   const start = byId('start').value;
   const end = byId('end').value;
@@ -464,6 +480,7 @@ async function queryShopee() {
     return;
   }
   const query = new URLSearchParams({ start, end });
+  if (refresh) query.set('fresh', '1');
   loading = true;
   byId('sync').disabled = true;
   byId('sync').textContent = 'Consultando…';
@@ -473,20 +490,23 @@ async function queryShopee() {
   setStatus(loadedPeriod ? `Consultando a Shopee. Exibindo ainda os dados de ${loadedPeriod}.`
     : 'Consultando campanhas e catálogo na Shopee…', 'loading');
   try {
-    const newReport = await getJSON(`/api/report?${query}`);
-    const firstLive = source !== 'shopee';
-    report = newReport;
-    if (firstLive) {
-      applyPreferences();
-      if (report.campaigns.some(isActive)) byId('campaign-filter').value = 'running';
+    let newReport;
+    for (let retry = 0; ; retry += 1) {
+      try {
+        newReport = await getJSON(`/api/report?${query}`);
+        break;
+      } catch (error) {
+        if (error.status !== 409 || report || retry === 4 || refresh) throw error;
+        await new Promise(resolve => setTimeout(resolve, 2500));
+      }
     }
-    setSource('shopee', 'Shopee · dados reais');
-    byId('margin').placeholder = 'Informe a margem';
-    pages.campaign = pages.product = 1;
-    loadedPeriod = `${start.split('-').reverse().join('/')} a ${end.split('-').reverse().join('/')}`;
-    setStatus(`Dados consultados de ${loadedPeriod}.`);
-    render();
+    displayLiveReport(newReport, start, end);
+    if (serverAutomation) refreshAutomation().catch(() => {});
   } catch (error) {
+    if (serverAutomation && !loadedPeriod) {
+      const saved = await getJSON('/api/report?latest=1').catch(() => null);
+      if (saved) displayLiveReport(saved, saved.start, saved.end);
+    }
     const earlier = loadedPeriod ? ` Continua em exibição o período de ${loadedPeriod}.` : '';
     setStatus(`${error.message}${earlier} Clique em Consultar Shopee para tentar novamente.`, 'error');
   } finally {
@@ -499,16 +519,141 @@ async function queryShopee() {
   }
 }
 
+function displayLiveReport(newReport, start, end) {
+  const firstLive = source !== 'shopee';
+  report = newReport;
+  if (firstLive) {
+    applyPreferences();
+    if (report.campaigns.some(isActive)) byId('campaign-filter').value = 'running';
+  }
+  setSource('shopee', 'Shopee · dados reais');
+  byId('margin').placeholder = 'Informe a margem';
+  pages.campaign = pages.product = 1;
+  loadedPeriod = `${start.split('-').reverse().join('/')} a ${end.split('-').reverse().join('/')}`;
+  const savedAt = newReport.savedAt ? ` Carga ${newReport.source === 'automatic' ? 'automática' : 'manual'} de ${shortDateTime(newReport.savedAt)}.` : '';
+  setStatus(`Dados de ${loadedPeriod}.${savedAt}`);
+  render();
+}
+
+const shortDateTime = date => new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo'
+}).format(date);
+
+function showAutomation({ nextRunAt, latest, lastRun }) {
+  byId('automation').hidden = !liveAvailable;
+  const messages = [latest ? `Último relatório salvo em ${shortDateTime(latest.saved_at)}.`
+    : 'Aguardando a primeira atualização automática.'];
+  if (lastRun?.status === 'error') messages.push(`Falha em ${shortDateTime(lastRun.at)}. ${lastRun.error}`);
+  byId('automation-status').textContent = messages.join(' ');
+  byId('automation-next').textContent = nextRunAt ? `Próxima: ${shortDateTime(nextRunAt)}` : 'Agenda em configuração';
+  const queue = [];
+  for (const group of ['priority', 'explore', 'review-ads', 'review-page']) {
+    const count = latest?.summary.groups[group];
+    if (!count) continue;
+    const button = element('button', `${count} para ${group === 'priority' ? 'teste prioritário'
+      : group === 'explore' ? 'teste exploratório' : group === 'review-ads' ? 'rever em Ads' : 'revisar a página'}`, 'secondary');
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      byId('product-filter').value = group;
+      byId('product-search').value = '';
+      pages.product = 1;
+      renderProducts();
+      location.hash = 'product-section';
+      byId('product-filter').focus({ preventScroll: true });
+    });
+    queue.push(button);
+  }
+  byId('automation-queue').replaceChildren(...queue);
+}
+
+async function refreshAutomation() {
+  const status = await getJSON('/api/status');
+  if (!status.automation) return;
+  showAutomation(status.automation);
+  const version = status.automation.latest?.saved_at ?? 'empty';
+  if (lastHistoryDay === version) return Boolean(status.automation.latest);
+  const history = await getJSON('/api/history');
+  lastHistoryDay = version;
+  const rows = history.map(item => {
+    const row = resultRow();
+    row.append(dataCell('', shortDateTime(item.saved_at)),
+      dataCell('', item.source === 'automatic' ? 'Automática' : 'Manual'),
+      dataCell('', format(item.campaigns)), dataCell('', format(item.products)),
+      dataCell('', amount(item.spend)), dataCell('', format(item.directOrders)));
+    return row;
+  });
+  byId('automation-history').replaceChildren(...(rows.length ? rows : [
+    emptyRow(6, 'Nenhum relatório salvo ainda.')
+  ]));
+  return Boolean(status.automation.latest);
+}
+
+function csvField(value) {
+  const data = value == null ? '' : String(value);
+  const safe = typeof value === 'string' && /^[\s\u0000-\u001f]*[=+@-]/.test(data) ? "'" + data : data;
+  return '"' + safe.replaceAll('"', '""') + '"';
+}
+
+byId('export-catalog').addEventListener('click', () => {
+  if (source !== 'shopee') return;
+  const rows = [['ID', 'Produto', 'Vendas', 'Visualizações', 'Favoritos', 'Estoque', 'Prioridade', 'Demanda / 100']];
+  for (const { product, group, demand } of productResults) {
+    rows.push([product.id, product.name, product.sales, product.views, product.likes, product.stock, opportunityLabels[group], demand]);
+  }
+  const csv = rows.map(row => row.map(csvField).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+  const link = element('a');
+  link.href = url;
+  link.download = `catalogo-shopee-${todayBrazil}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+});
+
+async function waitForFirstSnapshot(automation) {
+  if (!automation || automation.latest) return true;
+  byId('sync').disabled = true;
+  setStatus('Primeira coleta automática em andamento…', 'loading');
+  let current = automation;
+  for (let attempt = 0; attempt < 12 && current.lastRun?.status !== 'error'; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    const status = await getJSON('/api/status').catch(() => null);
+    if (!status?.automation) continue;
+    current = status.automation;
+    showAutomation(current);
+    if (current.latest) return true;
+  }
+  byId('sync').disabled = false;
+  setStatus(current.lastRun?.status === 'error' ? current.lastRun.error
+    : 'A coleta automática continua em andamento. O histórico será atualizado assim que terminar.',
+  current.lastRun?.status === 'error' ? 'error' : 'loading');
+  return false;
+}
+
 async function checkStatus() {
   try {
     const status = await getJSON('/api/status');
     liveAvailable = status.credentialsSaved;
+    serverAutomation = Boolean(status.automation);
+    serverPreferences = status.automation?.settings;
+    if (status.storeName) {
+      byId('shop-name').textContent = status.storeName;
+      byId('shop-context').textContent = status.storeName;
+    }
+    byId('save-global-settings').hidden = !serverAutomation;
+    if (status.automation) showAutomation(status.automation);
     byId('connect').hidden = !status.canAuthorize;
     if (status.credentialsSaved) {
       byId('connection').textContent = 'Loja autorizada';
       byId('connect').textContent = 'Reautorizar loja';
       setSource('idle', 'Loja conectada');
-      await queryShopee();
+      if (await waitForFirstSnapshot(status.automation)) await queryShopee();
+      if (serverAutomation && !statusTimer) {
+        statusTimer = setInterval(() => {
+          if (!document.hidden) refreshAutomation().then(hasLatest => {
+            if (hasLatest && source === 'idle') queryShopee();
+          }).catch(() => {});
+        }, 60_000);
+      }
     } else {
       const label = status.review ? 'Ambiente de avaliação com dados simulados.'
         : status.configured ? 'Aguardando autorização da loja.' : 'Shopee por configurar.';
@@ -525,7 +670,7 @@ async function checkStatus() {
 
 byId('filters').addEventListener('submit', event => {
   event.preventDefault();
-  queryShopee();
+  queryShopee(true);
 });
 for (const button of document.querySelectorAll('[data-period]')) {
   button.addEventListener('click', () => {
@@ -548,7 +693,31 @@ for (const id of ['edit-economics', 'notice-economics']) {
     byId('margin').focus({ preventScroll: true });
   });
 }
-byId('margin-form').addEventListener('submit', event => event.preventDefault());
+byId('margin-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!serverAutomation) return;
+  const feedback = byId('settings-feedback');
+  const action = byId('save-global-settings');
+  const settings = {
+    margin: typedNumber('margin'), target: typedNumber('target'), investmentFloor: typedNumber('investment-floor')
+  };
+  feedback.hidden = false;
+  feedback.textContent = 'Salvando…';
+  action.disabled = true;
+  try {
+    serverPreferences = await getJSON('/api/analysis-settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings)
+    });
+    savePreferences();
+    render();
+    await refreshAutomation();
+    feedback.textContent = 'Margens salvas para as próximas análises automáticas.';
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    action.disabled = false;
+  }
+});
 const nav = [...document.querySelectorAll('.sidebar nav a')];
 function activeSection() {
   const hash = location.hash || '#overview';

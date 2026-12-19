@@ -66,3 +66,9 @@ de avaliação continua disponível para a conta de revisão com dados de exempl
 - Escala exige volume de pedidos, retorno consolidado com folga e ausência de queda importante quando há duas janelas comparáveis. Avaliar pausa exige perda estimada e volume de cliques, com um piso ajustável para gastos sem pedidos. Os limiares dão consistência à triagem e podem ser revisados conforme a loja amadurece.
 - O catálogo é comparado por vendas, visualizações e favoritos. Esses contadores podem abranger períodos diferentes do filtro de Ads. A ficha mostra campanhas com vínculo exclusivo ao produto. Campanhas com múltiplos produtos não têm seu gasto rateado.
 - Em **Detalhes**, a margem de campanha pode substituir a margem do produto ou da loja. O produto aceita ticket esperado para calcular CPA máximo e teto inicial do teste. As margens e tickets específicos ficam no navegador.
+
+## Automação e instalação por cliente
+
+O painel de produção salva relatórios diários, exibe o horário da próxima consulta e mantém a última atualização disponível durante falhas temporárias. O proprietário pode salvar a margem geral no servidor para aplicá-la à recomendação diária. O plano de ação e o arquivo CSV são de consulta e revisão.
+
+Para instalar uma cópia com Worker e dados exclusivos de outra loja, use o [guia de instalação por cliente](INSTALACAO-CLIENTE.md) e o arquivo `customer.env.example`.
