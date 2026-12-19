@@ -32,19 +32,29 @@ export function createShopee(config, fetcher = fetch) {
   async function request(path, options = {}) {
     const url = signedUrl(path, options);
     const body = options.body && JSON.stringify({ ...options.body, partner_id: partnerId, shop_id: shopId });
-    let result;
+    const headers = { accept: 'application/json' };
+    if (body) headers['content-type'] = 'application/json';
     let response;
     try {
       response = await fetcher(url, {
         method: body ? 'POST' : 'GET',
-        headers: body ? { 'content-type': 'application/json' } : undefined,
+        headers,
         body,
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(15_000)
       });
+    } catch (error) {
+      const detail = error?.name === 'TimeoutError' ? 'tempo limite excedido' : 'falha na conexão';
+      throw new ShopeeError(path, `${detail} com ${url.hostname}`);
+    }
+    if (response.status >= 300 && response.status < 400) {
+      throw new ShopeeError(path, `redirecionamento inesperado (HTTP ${response.status}) em ${url.hostname}`);
+    }
+    let result;
+    try {
       result = await response.json();
     } catch {
-      throw new ShopeeError(path, 'falha de rede ou resposta inválida');
+      throw new ShopeeError(path, `resposta fora do formato JSON (HTTP ${response.status}) em ${url.hostname}`);
     }
     if (!response.ok || !result || typeof result !== 'object' || result.error || result.warning) {
       const details = [response.ok ? '' : `HTTP ${response.status}`, result?.error,
