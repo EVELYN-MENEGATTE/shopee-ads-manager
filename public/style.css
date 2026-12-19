@@ -117,3 +117,36 @@ td.numeric { white-space: nowrap; }
   h1 { font-size: 1.55rem; }
   .workspace { padding-top: 1rem; }
 }
+.table-tools { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; padding: 0 1.05rem .9rem; }
+.table-tools p { margin-left: auto; align-self: center; font-size: .82rem; }
+.table-tools input { min-width: 15rem; }
+.decision-tag { display: inline-block; }
+.decision-tag.danger { background: #ffe9e9; color: #922a3a; }
+.details-button { min-height: 34px; padding-inline: .65rem; }
+.action-meta { font-size: .78rem; color: var(--muted); }
+.analysis-link { justify-self: start; min-height: 0; font-size: .78rem; padding: .12rem 0; color: #3c23af; background: transparent; text-decoration: underline; }
+#analysis-dialog { border: 1px solid var(--line); border-radius: 1rem; padding: 0; width: min(42rem, calc(100% - 1.4rem)); color: var(--ink); max-height: calc(100dvh - 2rem); }
+#analysis-dialog::backdrop { background: rgb(23 20 51 / .48); }
+.detail-header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; padding: 1rem 1.15rem; border-bottom: 1px solid var(--line); }
+.detail-header p { font-size: .8rem; }
+.detail-header h2 { overflow-wrap: anywhere; font-size: 1.2rem; }
+.detail-body,.detail-form { padding: 1rem 1.15rem; }
+.detail-body { display: grid; gap: .65rem; }
+.detail-body p,.detail-form p { font-size: .85rem; }
+.detail-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(8.35rem,1fr)); gap: .5rem; margin: .15rem 0; }
+.detail-metrics div { padding: .55rem .65rem; background: #f7f4fc; border-radius: .5rem; }
+.detail-metrics dt { color: var(--muted); font-size: .75rem; }
+.detail-metrics dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.detail-form { border-top: 1px solid var(--line); display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; }
+.detail-form > div,.detail-form > p { flex-basis: 100%; }
+.detail-form h3 { font-size: .92rem; margin: 0; }
+.detail-form label { flex: 1 0 10rem; }
+@media(max-width:600px) {
+  .table-tools label { flex: 1 1 10rem; }
+  .table-tools input { min-width: 0; }
+  .table-tools p { width: 100%; margin-left: 0; }
+}
+.refresh-panel { margin-bottom: .85rem; }
+.refresh-panel .controls { padding-top: .75rem; padding-bottom: .45rem; }
+.refresh-panel #status { padding-bottom: .7rem; }
+main .integration .section-heading { padding-bottom: 1rem; }

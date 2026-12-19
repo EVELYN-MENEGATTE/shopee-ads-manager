@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#171433">
   <title>Gabits Ads Manager</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=analysis-1"></script>
 </head>
 <body>
   <a class="skip" href="#overview">Ir para o painel</a>
@@ -29,43 +29,7 @@
         <a class="button secondary" href="#integration">Ver integração</a>
       </section>
 
-      <section class="cards" id="summary" aria-label="Indicadores"></section>
-      <div class="analytics">
-        <section class="panel comparison">
-          <div class="section-heading"><div><h2>Retorno por campanha</h2><p>Investimento e receita direta atribuída pela Shopee.</p></div></div>
-          <div class="legend"><span><i></i>Investimento</span><span><i></i>Receita direta</span></div>
-          <div id="chart" class="chart" aria-label="Comparativo de investimento e receita direta por campanha"></div>
-        </section>
-        <section class="panel decisions">
-          <div class="section-heading"><div><h2>Próximas ações</h2><p>Recomendações para revisão manual.</p></div></div>
-          <ul id="decisions" class="decision-list"></ul>
-        </section>
-      </div>
-
-      <section class="panel table-panel" id="campaign-section">
-        <div class="section-heading">
-          <div><h2>Campanhas</h2><p>O resultado estimado usa a margem informada e o investimento.</p></div>
-          <label>Mostrar <select id="campaign-filter"><option value="all">Todas as campanhas</option><option value="running">Ativas</option><option value="review">Para revisar</option></select></label>
-        </div>
-        <form class="margin-form" id="margin-form">
-          <label>Margem antes de Ads (%)<input id="margin" type="number" min="-100" max="100" step="0.01" placeholder="48% no exemplo"></label>
-          <label>Margem alvo (%)<input id="target" type="number" min="0" max="100" step="0.01" value="20" required></label>
-          <p>Desconte taxas, impostos e custos ao calcular a margem antes dos anúncios.</p>
-        </form>
-        <div class="scroll" tabindex="0" role="region" aria-label="Tabela de campanhas">
-          <table><thead><tr><th scope="col">Campanha</th><th scope="col">Investimento</th><th scope="col">Receita direta</th><th scope="col">ROAS direto</th><th scope="col">CTR</th><th scope="col">Pedidos diretos</th><th scope="col">Resultado estimado</th><th scope="col">Recomendação</th></tr></thead><tbody id="campaigns"></tbody></table>
-        </div>
-      </section>
-
-      <section class="panel table-panel" id="product-section">
-        <div class="section-heading"><div><h2>Produtos para avaliar</h2><p id="catalog-description"></p></div></div>
-        <div class="scroll" tabindex="0" role="region" aria-label="Tabela de produtos">
-          <table><thead><tr><th scope="col">Produto</th><th scope="col">Vendas do item</th><th scope="col">Visualizações</th><th scope="col">Favoritos</th><th scope="col">Próximo passo</th></tr></thead><tbody id="products"></tbody></table>
-        </div>
-      </section>
-
-      <section class="panel integration" id="integration">
-        <div class="section-heading"><div><h2>Integração Shopee</h2><p id="connection">Verificando a conexão…</p></div><a id="connect" class="button secondary" href="/api/shopee/connect" hidden>Autorizar loja</a></div>
+      <section class="panel refresh-panel" aria-label="Consulta de dados">
         <form id="filters" class="controls">
           <label>De<input id="start" type="date" required></label>
           <label>Até<input id="end" type="date" required></label>
@@ -74,7 +38,67 @@
         </form>
         <p id="status" role="status" aria-live="polite"></p>
       </section>
+
+      <section class="cards" id="summary" aria-label="Indicadores"></section>
+      <div class="analytics">
+        <section class="panel comparison">
+          <div class="section-heading"><div><h2>Retorno por campanha</h2><p>Investimento e receita direta atribuída pela Shopee.</p></div></div>
+          <div class="legend"><span><i></i>Investimento</span><span><i></i>Receita direta</span></div>
+          <div id="chart" class="chart" aria-label="Comparativo de investimento e receita direta por campanha"></div>
+        </section>
+        <section class="panel decisions">
+          <div class="section-heading"><div><h2>Próximas ações</h2><p>Ordenadas pelo diagnóstico e pelo impacto estimado.</p></div></div>
+          <ul id="decisions" class="decision-list"></ul>
+        </section>
+      </div>
+
+      <section class="panel table-panel" id="campaign-section">
+        <div class="section-heading">
+          <div><h2>Campanhas</h2><p>O resultado estimado usa a margem informada e o investimento.</p></div>
+          <label>Mostrar <select id="campaign-filter"><option value="all">Todas as campanhas</option><option value="running">Ativas</option><option value="review">Para revisar</option><option value="scale">Para testar escala</option></select></label>
+        </div>
+        <form class="margin-form" id="margin-form">
+          <label>Margem antes de Ads (%)<input id="margin" type="number" min="-100" max="100" step="0.01" placeholder="48% no exemplo"></label>
+          <label>Margem alvo (%)<input id="target" type="number" min="0" max="100" step="0.01" value="20" required></label>
+          <label>Gasto de revisão sem venda (R$)<input id="investment-floor" type="number" min="1" max="1000000" step="0.01" value="40" required></label>
+          <p>Desconte taxas, impostos e custos da margem antes de Ads. Use <strong>Detalhes</strong> para aplicar margens específicas.</p>
+        </form>
+        <div class="table-tools">
+          <label>Buscar campanha<input id="campaign-search" type="search" placeholder="Nome da campanha"></label>
+          <p id="campaign-count" aria-live="polite"></p>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Tabela de campanhas">
+          <table><thead><tr><th scope="col">Campanha</th><th scope="col">Investimento</th><th scope="col">Receita direta</th><th scope="col">ROAS direto</th><th scope="col">CTR</th><th scope="col">Pedidos diretos</th><th scope="col">Resultado estimado</th><th scope="col">Recomendação</th><th scope="col">Análise</th></tr></thead><tbody id="campaigns"></tbody></table>
+        </div>
+      </section>
+
+      <section class="panel table-panel" id="product-section">
+        <div class="section-heading"><div><h2>Produtos para avaliar</h2><p id="catalog-description"></p></div></div>
+        <div class="table-tools">
+          <label>Buscar produto<input id="product-search" type="search" placeholder="Nome ou ID do produto"></label>
+          <label>Mostrar <select id="product-filter"><option value="all">Todos</option><option value="test">Candidatos a teste</option><option value="advertised">Com campanha ativa ou agendada</option><option value="unadvertised">Sem campanha identificada</option></select></label>
+          <p id="product-count" aria-live="polite"></p>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Tabela de produtos">
+          <table><thead><tr><th scope="col">Produto</th><th scope="col">Vendas do item</th><th scope="col">Visualizações</th><th scope="col">Favoritos</th><th scope="col">Próximo passo</th><th scope="col">Análise</th></tr></thead><tbody id="products"></tbody></table>
+        </div>
+      </section>
+
+      <section class="panel integration" id="integration">
+        <div class="section-heading"><div><h2>Integração Shopee</h2><p id="connection">Verificando a conexão…</p></div><a id="connect" class="button secondary" href="/api/shopee/connect" hidden>Autorizar loja</a></div>
+      </section>
     </div>
   </main>
+  <dialog id="analysis-dialog" aria-labelledby="analysis-title">
+    <header class="detail-header"><div><p id="analysis-kind"></p><h2 id="analysis-title"></h2></div><button id="close-analysis" class="secondary" type="button">Fechar</button></header>
+    <div class="detail-body" id="analysis-body"></div>
+    <form id="analysis-profile" class="detail-form">
+      <div><h3>Economia da campanha ou do produto</h3><p id="analysis-profile-help"></p></div>
+      <label>Margem antes de Ads (%)<input id="analysis-margin" type="number" min="-100" max="100" step="0.01" placeholder="Usar margem geral"></label>
+      <label id="analysis-ticket-label">Ticket esperado por pedido (R$)<input id="analysis-ticket" type="number" min="0.01" max="1000000" step="0.01"></label>
+      <button type="submit">Salvar e recalcular</button>
+      <p id="analysis-feedback" aria-live="polite"></p>
+    </form>
+  </dialog>
 </body>
 </html>

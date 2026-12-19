@@ -86,8 +86,8 @@ test('protege o painel, recebe autorização e consulta campanhas paginadas e ca
         assert.equal(query.get('start_date'), '01-12-2026');
         return Response.json({ response: { campaign_list: [
           { campaign_id: 101, metrics_list: [
-            { expense: 10, broad_gmv: 57, direct_gmv: 50, clicks: 23, impression: 100, broad_order: 2, direct_order: 2 },
-            { expense: 20, broad_gmv: 86, direct_gmv: 65, clicks: 30, impression: 140, broad_order: 3, direct_order: 2 }
+            { date: '01-12-2026', expense: 10, broad_gmv: 57, direct_gmv: 50, clicks: 23, impression: 100, broad_order: 2, direct_order: 2 },
+            { date: '02-12-2026', expense: 20, broad_gmv: 86, direct_gmv: 65, clicks: 30, impression: 140, broad_order: 3, direct_order: 2 }
           ] }
         ] } });
       case 'get_item_list':
@@ -138,6 +138,10 @@ test('protege o painel, recebe autorização e consulta campanhas paginadas e ca
   assert.equal(body.campaigns[1].spend, null);
   assert.equal(body.coverageComplete, true);
   assert.equal(body.catalogComplete, false);
-  assert.deepEqual(body.products, [{ id: '52', name: null, sales: 42, views: 300, likes: 15 }]);
+  assert.deepEqual(body.campaigns[0].productIds, ['51']);
+  assert.equal(body.campaigns[0].daily[1].date, '2026-12-02');
+  assert.equal(body.campaigns[0].daily[1].spend, 20);
+  assert.equal(body.advertisedProducts[0].id, '51');
+  assert.deepEqual(body.products, [{ id: '52', name: null, sales: 42, views: 300, likes: 15, stock: null }]);
   assert.doesNotMatch(JSON.stringify(body), /fixture-access|fixture-refresh/);
 });

@@ -58,3 +58,11 @@ de tokens. A integração usa o fluxo de autorização da Open Platform Brasil.
 O Worker de produção usa a configuração `nodejs_compat` e a origem oficial BR da
 Shopee. O ambiente Sandbox pode usar um backend independente. O endereço do painel
 de avaliação continua disponível para a conta de revisão com dados de exemplo.
+
+## Análise de campanhas e produtos
+
+- O painel consulta 28 dias por padrão. A recomendação financeira usa dias cuja janela de atribuição de até sete dias já encerrou. Os indicadores da tabela continuam mostrando o período completo escolhido.
+- ROAS de equilíbrio = `1 / margem antes de Ads`. ROAS alvo = `1 / (margem antes de Ads − margem alvo)`. O resultado estimado é `receita direta × margem antes de Ads − investimento`.
+- Escala exige volume de pedidos, retorno consolidado com folga e ausência de queda importante quando há duas janelas comparáveis. Avaliar pausa exige perda estimada e volume de cliques, com um piso ajustável para gastos sem pedidos. Os limiares dão consistência à triagem e podem ser revisados conforme a loja amadurece.
+- O catálogo é comparado por vendas, visualizações e favoritos. Esses contadores podem abranger períodos diferentes do filtro de Ads. A ficha mostra campanhas com vínculo exclusivo ao produto. Campanhas com múltiplos produtos não têm seu gasto rateado.
+- Em **Detalhes**, a margem de campanha pode substituir a margem do produto ou da loja. O produto aceita ticket esperado para calcular CPA máximo e teto inicial do teste. As margens e tickets específicos ficam no navegador.

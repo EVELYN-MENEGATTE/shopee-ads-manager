@@ -79,15 +79,26 @@ async function catalog(get) {
         name: item?.item_name ?? null,
         sales: info?.sale ?? null,
         views: info?.views ?? null,
-        likes: info?.likes ?? null
+        likes: info?.likes ?? null,
+        stock: item?.stock_info_v2?.summary_info?.total_available_stock ?? null
       });
     }
   }
   return { products, complete };
 }
 
+function isoMetricDate(value) {
+  if (typeof value !== 'string') return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (/^\d{2}-\d{2}-\d{4}$/.test(value)) return value.split('-').reverse().join('-');
+  return null;
+}
+
 export async function loadReport(get, start, end) {
   const formatDate = date => date.split('-').reverse().join('-');
+  const queryStart = start === end
+    ? new Date(Date.parse(start) - 86_400_000).toISOString().slice(0, 10)
+    : start;
   const ids = await campaignIds(get);
   const campaigns = [];
   const advertised = new Set();
@@ -97,28 +108,38 @@ export async function loadReport(get, start, end) {
     const [settings, performance] = await Promise.all([
       get('ads/get_product_level_campaign_setting_info', { ...query, info_type_list: '1,4' }),
       get('ads/get_product_campaign_daily_performance', {
-        ...query, start_date: formatDate(start), end_date: formatDate(end)
+        ...query, start_date: formatDate(queryStart), end_date: formatDate(end)
       })
     ]);
-    const byId = new Map(list(performance, 'campaign_list').map(row => [String(row.campaign_id), row]));
+    const performanceRows = (Array.isArray(performance) ? performance : [performance])
+      .flatMap(group => list(group, 'campaign_list'));
+    const byId = new Map(performanceRows.map(row => [String(row.campaign_id), row]));
     const settingsById = new Map(list(settings, 'campaign_list').map(row => [String(row.campaign_id), row]));
     for (const id of idsBatch) {
       const setting = settingsById.get(id);
       const data = byId.get(id);
-      const status = setting?.common_info?.campaign_status;
+      const common = setting?.common_info;
+      const status = common?.campaign_status;
+      const productIds = [...new Set([
+        ...(common?.item_id_list ?? []),
+        ...(setting?.auto_product_ads_info ?? []).map(item => item.item_id)
+      ].filter(id => id != null).map(String))];
       if (!['ended', 'deleted', 'closed', 'paused'].includes(status)) {
-        const productIds = [
-          ...(setting?.common_info?.item_id_list ?? []),
-          ...(setting?.auto_product_ads_info ?? []).map(item => item.item_id)
-        ];
         if (!status || !productIds.length) coverageComplete = false;
-        for (const productId of productIds) advertised.add(String(productId));
+        for (const productId of productIds) advertised.add(productId);
       }
+      const dailyRows = (data?.metrics_list ?? []).filter(row => {
+        const date = isoMetricDate(row.date);
+        return date ? date >= start && date <= end : start !== end;
+      });
       campaigns.push({
         id,
         name: setting?.common_info?.ad_name || data?.ad_name || `Campanha ${id}`,
         status: status ?? 'unknown',
-        ...metricTotals(data?.metrics_list ?? [])
+        placement: common?.campaign_placement ?? data?.campaign_placement ?? null,
+        productIds,
+        daily: dailyRows.map(row => ({ date: isoMetricDate(row.date), ...metricTotals([row]) })),
+        ...metricTotals(dailyRows)
       });
     }
   }
@@ -126,6 +147,7 @@ export async function loadReport(get, start, end) {
   return {
     campaigns,
     products: products.filter(product => !advertised.has(product.id)),
+    advertisedProducts: products.filter(product => advertised.has(product.id)),
     coverageComplete,
     catalogComplete: complete
   };
