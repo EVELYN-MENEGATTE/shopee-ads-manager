@@ -28,8 +28,12 @@ for (const campaign of demo.campaigns) {
     ]))
   }));
 }
-let report = demo;
-let source = 'demo';
+let report = null;
+let source = 'idle';
+let selectedPeriod = '28';
+let loadedPeriod = '';
+const pages = { campaign: 1, product: 1 };
+const pageSize = 12;
 let liveAvailable = false;
 let loading = false;
 let selection;
@@ -37,8 +41,10 @@ let campaignResults = [];
 let productResults = [];
 const profileKey = 'gabits-analysis-profiles-v1';
 let savedProfiles = {};
+let preferences = {};
 try {
   savedProfiles = JSON.parse(localStorage.getItem(profileKey) || '{}') ?? {};
+  preferences = JSON.parse(localStorage.getItem('gabits-report-preferences-v1') || '{}') ?? {};
 } catch {
   savedProfiles = {};
 }
@@ -73,11 +79,24 @@ function sum(campaigns, field) {
 }
 
 function emptyRow(columns, message) {
-  const row = element('tr');
-  const cell = element('td', message);
+  const row = resultRow();
+  const cell = element('td', message, 'empty-cell');
   cell.colSpan = columns;
   row.append(cell);
   return row;
+}
+
+function resultRow() {
+  const row = element('tr');
+  row.setAttribute('role', 'row');
+  return row;
+}
+
+function dataCell(label, content, className = '') {
+  const cell = element('td', content, className);
+  cell.setAttribute('role', 'cell');
+  if (label) cell.dataset.label = label;
+  return cell;
 }
 
 function badge(label, tone = '') {
@@ -85,7 +104,7 @@ function badge(label, tone = '') {
 }
 
 function decisionCell(label, tone) {
-  const cell = element('td');
+  const cell = dataCell('', null, 'decision-cell');
   cell.append(badge(label, tone));
   return cell;
 }
@@ -99,7 +118,7 @@ function detailsButton(kind, id, label = 'Detalhes', className = 'secondary deta
 }
 
 function detailCell(kind, id) {
-  const cell = element('td');
+  const cell = dataCell('', null, 'details-cell');
   cell.append(detailsButton(kind, id));
   return cell;
 }
@@ -122,6 +141,7 @@ function displayCampaign(result) {
     element('p', result.action),
     detailMetrics([
       ['ROAS direto do período', roas(all.roas)],
+      ['Resultado estimado no período', amount(all.contribution)],
       ['ROAS direto consolidado', roas(economics.roas)],
       ['ROAS de equilíbrio', roas(all.breakEvenRoas)],
       ['ROAS para atingir a meta', roas(all.targetRoas)],
@@ -195,6 +215,7 @@ function openDetail(kind, id) {
   byId('analysis-feedback').textContent = '';
   updateDetail();
   byId('analysis-dialog').showModal();
+  byId('close-analysis').focus();
 }
 
 function renderChart(campaigns) {
@@ -228,6 +249,13 @@ function render() {
   const rawTarget = typedNumber('target');
   const target = rawTarget == null ? null : rawTarget / 100;
   const investmentFloor = typedNumber('investment-floor') ?? 40;
+  if (!report) {
+    const labels = ['Investimento', 'Receita atribuída', 'ROAS atribuído', 'ROAS direto'];
+    byId('summary').replaceChildren(...labels.map(label => card(label, '—')));
+    renderCampaigns();
+    renderProducts();
+    return;
+  }
   const { campaigns, products, advertisedProducts = [], coverageComplete, catalogComplete = true } = report;
   const asOf = source === 'demo' ? '2026-12-19' : todayBrazil;
   const campaignProfiles = profileSet('campaign');
@@ -260,69 +288,162 @@ function render() {
     element('li', 'Consulte um período com campanhas ativas para ver as recomendações.')
   ]));
 
-  const filter = byId('campaign-filter').value;
-  const campaignQuery = normalize(byId('campaign-search').value);
-  const rows = [];
-  for (const { campaign, result } of campaignResults) {
-    if (!normalize(campaign.name).includes(campaignQuery)) continue;
-    if (filter === 'running' && !isActive(campaign)) continue;
-    if (filter === 'review' && !['review', 'danger'].includes(result.tone)) continue;
-    if (filter === 'scale' && result.label !== 'Testar escala gradual') continue;
-    const row = element('tr');
-    const name = element('td', campaign.name);
-    name.append(element('small', labels[campaign.status] ?? campaign.status));
-    const cost = element('td', amount(campaign.spend), 'numeric');
-    cost.append(element('small', `CPC ${amount(result.all.cpc)}`));
-    const returnCell = element('td', roas(result.all.roas), 'numeric');
-    returnCell.append(element('small', `ACOS ${percent(result.all.acos)}`));
-    const ctr = element('td', percent(result.all.ctr), 'numeric');
-    ctr.append(element('small', `${format(campaign.clicks)} cliques · ${format(campaign.impressions)} exibições`));
-    row.append(name, cost, element('td', amount(campaign.directRevenue), 'numeric'), returnCell,
-      ctr, element('td', format(campaign.directOrders)), element('td', amount(result.all.contribution), 'numeric'),
-      decisionCell(result.label, result.tone), detailCell('campaign', campaign.id));
-    rows.push(row);
-  }
-  byId('campaign-count').textContent = `${rows.length} de ${campaigns.length} campanhas`;
-  byId('campaigns').replaceChildren(...(rows.length ? rows : [emptyRow(9, 'Nenhuma campanha neste filtro.')]));
-
   const catalogMessage = catalogComplete
     ? '' : 'A Shopee retornou alguns dados incompletos. Campos indisponíveis aparecem como —.';
   const coverageMessage = coverageComplete
-    ? 'Histórico do catálogo, com indicação de produtos vinculados a Ads.'
+    ? 'Histórico do catálogo e vínculo dos produtos com Ads.'
     : 'Algumas campanhas vieram sem vínculo completo. Confira a cobertura na Shopee antes de anunciar.';
   byId('catalog-description').textContent = [catalogMessage, coverageMessage].filter(Boolean).join(' ');
   productResults = analyzeProducts([...products, ...advertisedProducts.map(product => ({ ...product, advertised: true }))],
     { margin, target, coverageComplete, profiles: profileSet('product'), campaigns });
-  const productQuery = normalize(byId('product-search').value);
-  const productFilter = byId('product-filter').value;
-  const productRows = [];
-  for (const result of productResults) {
-    const { product, label, demand } = result;
-    if (!normalize(`${product.name ?? ''} ${product.id}`).includes(productQuery)) continue;
-    if (productFilter === 'test' && label !== 'Candidato a teste') continue;
-    if (productFilter === 'advertised' && !product.advertised) continue;
-    if (productFilter === 'unadvertised' && product.advertised) continue;
-    const row = element('tr');
-    const name = element('td', product.name || `Produto ${product.id}`);
-    if (demand != null) name.append(element('small', `Demanda ${demand}/100`));
-    row.append(name, element('td', format(product.sales)), element('td', format(product.views)),
-      element('td', format(product.likes)), decisionCell(label, label === 'Candidato a teste' ? 'good' : ''),
-      detailCell('product', product.id));
-    productRows.push(row);
-  }
-  byId('product-count').textContent = `${productRows.length} de ${productResults.length} produtos`;
-  byId('products').replaceChildren(...(productRows.length ? productRows : [
-    emptyRow(6, catalogComplete ? 'Nenhum produto neste filtro.' : 'Nenhum produto disponível neste filtro.')
-  ]));
+  byId('margin-notice').hidden = source !== 'shopee' || margin != null || !campaigns.some(isActive);
+  byId('economics-summary').textContent = margin == null ? 'Margem geral pendente'
+    : `Margem ${percent(margin)} · meta ${percent(target)}`;
+  renderCampaigns();
+  renderProducts();
   updateDetail();
 }
 
-function showDemo() {
+function paginate(items, kind, total) {
+  const last = Math.max(1, Math.ceil(items.length / pageSize));
+  const page = Math.min(pages[kind], last);
+  pages[kind] = page;
+  const offset = (page - 1) * pageSize;
+  const label = kind === 'campaign' ? 'campanhas' : 'produtos';
+  byId(`${kind}-count`).textContent = items.length
+    ? `${offset + 1}–${Math.min(offset + pageSize, items.length)} de ${items.length} ${label}${items.length < total ? ` (${total} no total)` : ''}`
+    : `0 de ${total} ${label}`;
+  byId(`${kind}-prev`).disabled = page === 1;
+  byId(`${kind}-next`).disabled = page === last;
+  return items.slice(offset, offset + pageSize);
+}
+
+function renderCampaigns() {
+  const filter = byId('campaign-filter').value;
+  const query = normalize(byId('campaign-search').value);
+  const sort = byId('campaign-sort').value;
+  const rows = campaignResults.filter(({ campaign, result }) => {
+    if (!normalize(campaign.name).includes(query)) return false;
+    if (filter === 'running') return isActive(campaign);
+    if (filter === 'review') return ['review', 'danger'].includes(result.tone);
+    if (filter === 'scale') return result.label === 'Testar escala gradual';
+    return true;
+  });
+  const order = {
+    spend: entry => entry.campaign.spend,
+    roas: entry => entry.result.all.roas,
+    orders: entry => entry.campaign.directOrders
+  }[sort];
+  if (order) rows.sort((a, b) => (order(b) ?? -1) - (order(a) ?? -1));
+  byId('campaign-clear').hidden = !query && filter === 'all' && sort === 'priority';
+
+  const rendered = paginate(rows, 'campaign', campaignResults.length).map(({ campaign, result }) => {
+    const row = resultRow();
+    const name = dataCell('', campaign.name);
+    name.append(element('small', labels[campaign.status] ?? campaign.status));
+    const cost = dataCell('Investimento', amount(campaign.spend), 'numeric');
+    cost.append(element('small', `CPC ${amount(result.all.cpc)}`));
+    const returnCell = dataCell('ROAS direto', roas(result.all.roas), 'numeric');
+    returnCell.append(element('small', `ACOS ${percent(result.all.acos)}`));
+    const ctr = dataCell('CTR', percent(result.all.ctr), 'numeric table-extra');
+    ctr.append(element('small', `${format(campaign.clicks)} cliques · ${format(campaign.impressions)} exibições`));
+    row.append(name, cost, dataCell('Receita direta', amount(campaign.directRevenue), 'numeric table-extra'), returnCell,
+      ctr, dataCell('Pedidos diretos', format(campaign.directOrders), 'table-extra'),
+      dataCell('Resultado estimado', amount(result.all.contribution), 'numeric table-extra'),
+      decisionCell(result.label, result.tone), detailCell('campaign', campaign.id));
+    return row;
+  });
+  byId('campaigns').replaceChildren(...(rendered.length ? rendered : [
+    emptyRow(9, report ? 'Nenhuma campanha corresponde aos filtros.' : 'Aguardando a consulta à Shopee.')
+  ]));
+}
+
+function renderProducts() {
+  const query = normalize(byId('product-search').value);
+  const filter = byId('product-filter').value;
+  const sort = byId('product-sort').value;
+  const rows = productResults.filter(({ product, label }) => {
+    if (!normalize(`${product.name ?? ''} ${product.id}`).includes(query)) return false;
+    if (filter === 'test') return label === 'Candidato a teste';
+    if (filter === 'advertised') return Boolean(product.advertised);
+    if (filter === 'unadvertised') return !product.advertised;
+    return true;
+  });
+  if (sort === 'sales' || sort === 'views') {
+    rows.sort((a, b) => (b.product[sort] ?? -1) - (a.product[sort] ?? -1));
+  }
+  byId('product-clear').hidden = !query && filter === 'all' && sort === 'priority';
+  const rendered = paginate(rows, 'product', productResults.length).map(({ product, label, demand }) => {
+    const row = resultRow();
+    const name = dataCell('', product.name || `Produto ${product.id}`);
+    if (demand != null) name.append(element('small', `Demanda ${demand}/100`));
+    row.append(name, dataCell('Vendas do item', format(product.sales)), dataCell('Visualizações', format(product.views)),
+      dataCell('Favoritos', format(product.likes), 'table-extra'),
+      decisionCell(label, label === 'Candidato a teste' ? 'good' : ''), detailCell('product', product.id));
+    return row;
+  });
+  byId('products').replaceChildren(...(rendered.length ? rendered : [
+    emptyRow(6, report ? 'Nenhum produto corresponde aos filtros.' : 'Aguardando a consulta à Shopee.')
+  ]));
+}
+
+function setSource(next, label) {
+  source = next;
+  byId('source').textContent = label;
+  byId('source').dataset.state = next === 'shopee' ? 'live' : next;
+}
+
+function setStatus(label, state = '') {
+  byId('status').textContent = label;
+  byId('status').dataset.state = state;
+}
+
+function applyPreferences() {
+  byId('margin').value = preferences.margin ?? '';
+  byId('target').value = preferences.target ?? '20';
+  byId('investment-floor').value = preferences.investmentFloor ?? '40';
+}
+
+function savePreferences() {
+  if (source !== 'shopee') return;
+  preferences = {
+    margin: typedNumber('margin'),
+    target: typedNumber('target'),
+    investmentFloor: typedNumber('investment-floor')
+  };
+  try {
+    localStorage.setItem('gabits-report-preferences-v1', JSON.stringify(preferences));
+  } catch {
+    // The current session still uses the form values.
+  }
+}
+
+function setPeriod(period) {
+  selectedPeriod = period;
+  const custom = period === 'custom';
+  for (const button of document.querySelectorAll('[data-period]')) {
+    const active = button.dataset.period === period;
+    button.setAttribute('aria-pressed', String(active));
+    if (button.dataset.period === 'custom') button.setAttribute('aria-expanded', String(custom));
+  }
+  byId('custom-period').hidden = !custom;
+  if (!custom) {
+    byId('start').value = isoDate(-Number(period));
+    byId('end').value = isoDate(-1);
+  }
+}
+
+function showDemo(label = 'Dados simulados para explorar o painel.') {
   report = demo;
-  source = 'demo';
-  byId('source').textContent = 'Dados de exemplo';
+  loadedPeriod = '';
+  setSource('demo', 'Dados de exemplo');
+  byId('margin').value = '';
+  byId('target').value = '20';
+  byId('investment-floor').value = '40';
   byId('margin').placeholder = '48% no exemplo';
-  byId('status').textContent = 'Exemplo simulado. Sem margem informada, o exemplo usa 48%.';
+  byId('campaign-filter').value = 'all';
+  pages.campaign = pages.product = 1;
+  setStatus(label);
   render();
 }
 
@@ -333,74 +454,155 @@ async function getJSON(path) {
   return data;
 }
 
+async function queryShopee() {
+  if (!liveAvailable || loading) return;
+  const start = byId('start').value;
+  const end = byId('end').value;
+  const duration = (Date.parse(end) - Date.parse(start)) / day;
+  if (!Number.isFinite(duration) || duration < 0 || duration >= 30 || end > todayBrazil) {
+    setStatus('Escolha um período válido de até 30 dias, com a data final até hoje.', 'error');
+    return;
+  }
+  const query = new URLSearchParams({ start, end });
+  loading = true;
+  byId('sync').disabled = true;
+  byId('sync').textContent = 'Consultando…';
+  byId('demo').disabled = true;
+  byId('summary').setAttribute('aria-busy', 'true');
+  for (const button of document.querySelectorAll('[data-period]')) button.disabled = true;
+  setStatus(loadedPeriod ? `Consultando a Shopee. Exibindo ainda os dados de ${loadedPeriod}.`
+    : 'Consultando campanhas e catálogo na Shopee…', 'loading');
+  try {
+    const newReport = await getJSON(`/api/report?${query}`);
+    const firstLive = source !== 'shopee';
+    report = newReport;
+    if (firstLive) {
+      applyPreferences();
+      if (report.campaigns.some(isActive)) byId('campaign-filter').value = 'running';
+    }
+    setSource('shopee', 'Shopee · dados reais');
+    byId('margin').placeholder = 'Informe a margem';
+    pages.campaign = pages.product = 1;
+    loadedPeriod = `${start.split('-').reverse().join('/')} a ${end.split('-').reverse().join('/')}`;
+    setStatus(`Dados consultados de ${loadedPeriod}.`);
+    render();
+  } catch (error) {
+    const earlier = loadedPeriod ? ` Continua em exibição o período de ${loadedPeriod}.` : '';
+    setStatus(`${error.message}${earlier} Clique em Consultar Shopee para tentar novamente.`, 'error');
+  } finally {
+    loading = false;
+    byId('sync').disabled = !liveAvailable;
+    byId('sync').textContent = 'Consultar Shopee';
+    byId('demo').disabled = false;
+    byId('summary').setAttribute('aria-busy', 'false');
+    for (const button of document.querySelectorAll('[data-period]')) button.disabled = false;
+  }
+}
+
 async function checkStatus() {
   try {
     const status = await getJSON('/api/status');
     liveAvailable = status.credentialsSaved;
-    byId('sync').disabled = !liveAvailable;
     byId('connect').hidden = !status.canAuthorize;
-    if (status.review) {
-      byId('connection').textContent = 'Ambiente de avaliação com dados simulados.';
-      return;
-    }
     if (status.credentialsSaved) {
-      byId('connection').textContent = 'Autorização configurada';
+      byId('connection').textContent = 'Loja autorizada';
       byId('connect').textContent = 'Reautorizar loja';
+      setSource('idle', 'Loja conectada');
+      await queryShopee();
     } else {
-      byId('connection').textContent = status.configured ? 'Aguardando autorização' : 'Shopee por configurar';
+      const label = status.review ? 'Ambiente de avaliação com dados simulados.'
+        : status.configured ? 'Aguardando autorização da loja.' : 'Shopee por configurar.';
+      byId('connection').textContent = label;
+      showDemo(`${label} Exibindo dados de exemplo.`);
     }
   } catch {
-    byId('connection').textContent = 'Status indisponível';
+    byId('connection').textContent = 'Status da conexão indisponível.';
+    showDemo('Conexão indisponível. Exibindo dados de exemplo.');
+  } finally {
+    byId('summary').setAttribute('aria-busy', 'false');
   }
 }
 
-byId('filters').addEventListener('submit', async event => {
+byId('filters').addEventListener('submit', event => {
   event.preventDefault();
-  if (!liveAvailable || loading) return;
-  const query = new URLSearchParams({ start: byId('start').value, end: byId('end').value });
-  loading = true;
-  byId('sync').disabled = true;
-  byId('demo').disabled = true;
-  byId('status').textContent = 'Consultando campanhas e catálogo…';
-  try {
-    report = await getJSON(`/api/report?${query}`);
-    source = 'shopee';
-    byId('source').textContent = 'Shopee · dados da loja';
-    byId('margin').placeholder = 'Informe a margem';
-    byId('status').textContent = `Período consultado de ${query.get('start').split('-').reverse().join('/')} a ${query.get('end').split('-').reverse().join('/')}.`;
-    render();
-  } catch (error) {
-    byId('status').textContent = error.message;
-  } finally {
-    loading = false;
-    byId('sync').disabled = !liveAvailable;
-    byId('demo').disabled = false;
-  }
+  queryShopee();
 });
+for (const button of document.querySelectorAll('[data-period]')) {
+  button.addEventListener('click', () => {
+    const period = button.dataset.period;
+    if (period === selectedPeriod) return;
+    setPeriod(period);
+    if (period === 'custom') byId('start').focus();
+    else queryShopee();
+  });
+}
 byId('demo').addEventListener('click', () => {
   showDemo();
   location.hash = 'overview';
 });
+for (const id of ['edit-economics', 'notice-economics']) {
+  byId(id).addEventListener('click', () => {
+    const details = byId('economics-settings');
+    details.open = true;
+    location.hash = 'campaign-section';
+    byId('margin').focus({ preventScroll: true });
+  });
+}
 byId('margin-form').addEventListener('submit', event => event.preventDefault());
 const nav = [...document.querySelectorAll('.sidebar nav a')];
 function activeSection() {
   const hash = location.hash || '#overview';
   for (const link of nav) {
-    if (link.hash === hash) link.setAttribute('aria-current', 'location');
+    if (link.hash === hash) {
+      link.setAttribute('aria-current', 'location');
+      byId('section-name').textContent = link.textContent.trim();
+    }
     else link.removeAttribute('aria-current');
   }
 }
 addEventListener('hashchange', activeSection);
 activeSection();
-for (const id of ['margin', 'target', 'investment-floor', 'campaign-filter', 'campaign-search', 'product-filter', 'product-search']) {
+for (const id of ['margin', 'target', 'investment-floor']) {
   byId(id).addEventListener('input', render);
+  byId(id).addEventListener('change', savePreferences);
+}
+for (const [kind, draw] of [['campaign', renderCampaigns], ['product', renderProducts]]) {
+  for (const field of ['filter', 'search', 'sort']) {
+    byId(`${kind}-${field}`).addEventListener('input', () => {
+      pages[kind] = 1;
+      draw();
+    });
+  }
+  byId(`${kind}-clear`).addEventListener('click', () => {
+    byId(`${kind}-search`).value = '';
+    byId(`${kind}-filter`).value = 'all';
+    byId(`${kind}-sort`).value = 'priority';
+    pages[kind] = 1;
+    draw();
+    byId(`${kind}-search`).focus();
+  });
+  for (const [control, delta] of [['prev', -1], ['next', 1]]) {
+    byId(`${kind}-${control}`).addEventListener('click', event => {
+      pages[kind] += delta;
+      draw();
+      if (event.currentTarget.disabled) byId(`${kind}-${delta < 0 ? 'next' : 'prev'}`).focus();
+    });
+  }
 }
 document.addEventListener('click', event => {
   const button = event.target.closest('button[data-analysis-id]');
   if (button) openDetail(button.dataset.analysisKind, button.dataset.analysisId);
 });
 byId('close-analysis').addEventListener('click', () => byId('analysis-dialog').close());
-byId('analysis-dialog').addEventListener('close', () => { selection = undefined; });
+byId('analysis-dialog').addEventListener('close', () => {
+  if (!selection) return;
+  const { kind, id } = selection;
+  selection = undefined;
+  const equivalent = [...document.querySelectorAll('button[data-analysis-id]')]
+    .find(button => button.dataset.analysisKind === kind && button.dataset.analysisId === id &&
+      button.classList.contains('details-button'));
+  if (document.activeElement === document.body) (equivalent ?? byId(`${kind}-search`)).focus();
+});
 byId('analysis-profile').addEventListener('submit', event => {
   event.preventDefault();
   if (!selection) return;
@@ -424,9 +626,8 @@ byId('analysis-profile').addEventListener('submit', event => {
 
 const todayBrazil = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' }).format(new Date());
 const isoDate = offset => new Date(Date.parse(todayBrazil) + offset * day).toISOString().slice(0, 10);
-byId('start').value = isoDate(-28);
-byId('end').value = isoDate(-1);
+setPeriod('28');
 byId('start').max = todayBrazil;
 byId('end').max = todayBrazil;
-showDemo();
+render();
 checkStatus();

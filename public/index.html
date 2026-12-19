@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171433">
   <title>Gabits Ads Manager</title>
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.js?v=analysis-1"></script>
+  <link rel="stylesheet" href="./style.css?v=workflow-2">
+  <script type="module" src="./app.js?v=workflow-2"></script>
 </head>
 <body>
   <a class="skip" href="#overview">Ir para o painel</a>
@@ -22,27 +22,43 @@
   </aside>
 
   <main>
-    <header class="top"><span>Publicidade <b>/</b> Visão geral</span><span class="source" id="source">Dados de exemplo</span></header>
+    <header class="top">
+      <span class="breadcrumb">GabitsStore <b>/</b> <strong id="section-name">Visão geral</strong></span>
+      <span class="source" id="source" data-state="idle">Verificando conexão</span>
+    </header>
     <div class="workspace">
       <section class="intro" id="overview" aria-labelledby="heading">
         <div><h1 id="heading">Desempenho dos anúncios</h1><p>Acompanhe o investimento, o retorno e o próximo passo de cada campanha.</p></div>
-        <a class="button secondary" href="#integration">Ver integração</a>
+        <button id="edit-economics" class="secondary" type="button">Configurar margens</button>
       </section>
 
       <section class="panel refresh-panel" aria-label="Consulta de dados">
         <form id="filters" class="controls">
-          <label>De<input id="start" type="date" required></label>
-          <label>Até<input id="end" type="date" required></label>
+          <fieldset class="period-preset"><legend>Período de análise</legend>
+            <div class="segments">
+              <button type="button" class="segment" data-period="7" aria-pressed="false">7 dias</button>
+              <button type="button" class="segment" data-period="14" aria-pressed="false">14 dias</button>
+              <button type="button" class="segment" data-period="28" aria-pressed="true">28 dias</button>
+              <button type="button" class="segment" data-period="custom" aria-pressed="false" aria-controls="custom-period" aria-expanded="false">Personalizado</button>
+            </div>
+          </fieldset>
+          <div id="custom-period" class="custom-period" hidden>
+            <label>De<input id="start" type="date" required></label>
+            <label>Até<input id="end" type="date" required></label>
+          </div>
           <button id="sync" type="submit" disabled>Consultar Shopee</button>
-          <button id="demo" class="secondary" type="button">Ver dados de exemplo</button>
         </form>
-        <p id="status" role="status" aria-live="polite"></p>
+        <p id="status" role="status" aria-live="polite">Conferindo o acesso à loja…</p>
       </section>
 
-      <section class="cards" id="summary" aria-label="Indicadores"></section>
+      <div id="margin-notice" class="margin-notice" hidden>
+        <p><strong>Informe sua margem para avaliar rentabilidade.</strong> Com ela, o painel calcula quanto um anúncio pode custar e ainda atingir sua meta.</p>
+        <button id="notice-economics" type="button" class="secondary">Informar margem</button>
+      </div>
+      <section class="cards panel" id="summary" aria-label="Indicadores" aria-busy="true"></section>
       <div class="analytics">
         <section class="panel comparison">
-          <div class="section-heading"><div><h2>Retorno por campanha</h2><p>Investimento e receita direta atribuída pela Shopee.</p></div></div>
+          <div class="section-heading"><div><h2>Retorno das campanhas com maior gasto</h2><p>Investimento e receita direta atribuída pela Shopee.</p></div></div>
           <div class="legend"><span><i></i>Investimento</span><span><i></i>Receita direta</span></div>
           <div id="chart" class="chart" aria-label="Comparativo de investimento e receita direta por campanha"></div>
         </section>
@@ -57,18 +73,26 @@
           <div><h2>Campanhas</h2><p>O resultado estimado usa a margem informada e o investimento.</p></div>
           <label>Mostrar <select id="campaign-filter"><option value="all">Todas as campanhas</option><option value="running">Ativas</option><option value="review">Para revisar</option><option value="scale">Para testar escala</option></select></label>
         </div>
+        <details class="economics-settings" id="economics-settings">
+          <summary>Margens e limite de revisão <small id="economics-summary"></small></summary>
         <form class="margin-form" id="margin-form">
           <label>Margem antes de Ads (%)<input id="margin" type="number" min="-100" max="100" step="0.01" placeholder="48% no exemplo"></label>
           <label>Margem alvo (%)<input id="target" type="number" min="0" max="100" step="0.01" value="20" required></label>
           <label>Gasto de revisão sem venda (R$)<input id="investment-floor" type="number" min="1" max="1000000" step="0.01" value="40" required></label>
-          <p>Desconte taxas, impostos e custos da margem antes de Ads. Use <strong>Detalhes</strong> para aplicar margens específicas.</p>
+          <p>Desconte taxas, impostos e custos antes de informar a margem. Os valores gerais ficam neste navegador.</p>
         </form>
+        </details>
         <div class="table-tools">
           <label>Buscar campanha<input id="campaign-search" type="search" placeholder="Nome da campanha"></label>
-          <p id="campaign-count" aria-live="polite"></p>
+          <label>Ordenar por<select id="campaign-sort"><option value="priority">Prioridade de análise</option><option value="spend">Maior investimento</option><option value="roas">Maior ROAS direto</option><option value="orders">Mais pedidos</option></select></label>
+          <button type="button" class="secondary reset-filters" id="campaign-clear" hidden>Limpar filtros</button>
         </div>
         <div class="scroll" tabindex="0" role="region" aria-label="Tabela de campanhas">
-          <table><thead><tr><th scope="col">Campanha</th><th scope="col">Investimento</th><th scope="col">Receita direta</th><th scope="col">ROAS direto</th><th scope="col">CTR</th><th scope="col">Pedidos diretos</th><th scope="col">Resultado estimado</th><th scope="col">Recomendação</th><th scope="col">Análise</th></tr></thead><tbody id="campaigns"></tbody></table>
+          <table class="results-table campaign-table" role="table"><thead><tr role="row"><th scope="col">Campanha</th><th scope="col">Investimento</th><th scope="col" class="table-extra">Receita direta</th><th scope="col">ROAS direto</th><th scope="col" class="table-extra">CTR</th><th scope="col" class="table-extra">Pedidos diretos</th><th scope="col" class="table-extra">Resultado estimado</th><th scope="col">Recomendação</th><th scope="col">Análise</th></tr></thead><tbody id="campaigns"></tbody></table>
+        </div>
+        <div class="pagination" aria-label="Paginação de campanhas">
+          <p id="campaign-count" aria-live="polite"></p>
+          <div class="page-buttons"><button type="button" class="secondary" id="campaign-prev" aria-label="Página anterior de campanhas">Anterior</button><button type="button" class="secondary" id="campaign-next" aria-label="Próxima página de campanhas">Próxima</button></div>
         </div>
       </section>
 
@@ -77,15 +101,20 @@
         <div class="table-tools">
           <label>Buscar produto<input id="product-search" type="search" placeholder="Nome ou ID do produto"></label>
           <label>Mostrar <select id="product-filter"><option value="all">Todos</option><option value="test">Candidatos a teste</option><option value="advertised">Com campanha ativa ou agendada</option><option value="unadvertised">Sem campanha identificada</option></select></label>
-          <p id="product-count" aria-live="polite"></p>
+          <label>Ordenar por<select id="product-sort"><option value="priority">Prioridade de teste</option><option value="sales">Mais vendas</option><option value="views">Mais visualizações</option></select></label>
+          <button type="button" class="secondary reset-filters" id="product-clear" hidden>Limpar filtros</button>
         </div>
         <div class="scroll" tabindex="0" role="region" aria-label="Tabela de produtos">
-          <table><thead><tr><th scope="col">Produto</th><th scope="col">Vendas do item</th><th scope="col">Visualizações</th><th scope="col">Favoritos</th><th scope="col">Próximo passo</th><th scope="col">Análise</th></tr></thead><tbody id="products"></tbody></table>
+          <table class="results-table product-table" role="table"><thead><tr role="row"><th scope="col">Produto</th><th scope="col">Vendas do item</th><th scope="col">Visualizações</th><th scope="col" class="table-extra">Favoritos</th><th scope="col">Próximo passo</th><th scope="col">Análise</th></tr></thead><tbody id="products"></tbody></table>
+        </div>
+        <div class="pagination" aria-label="Paginação de produtos">
+          <p id="product-count" aria-live="polite"></p>
+          <div class="page-buttons"><button type="button" class="secondary" id="product-prev" aria-label="Página anterior de produtos">Anterior</button><button type="button" class="secondary" id="product-next" aria-label="Próxima página de produtos">Próxima</button></div>
         </div>
       </section>
 
       <section class="panel integration" id="integration">
-        <div class="section-heading"><div><h2>Integração Shopee</h2><p id="connection">Verificando a conexão…</p></div><a id="connect" class="button secondary" href="/api/shopee/connect" hidden>Autorizar loja</a></div>
+        <div class="section-heading"><div><h2>Integração Shopee</h2><p id="connection">Verificando a conexão…</p></div><div class="integration-actions"><a id="connect" class="button secondary" href="/api/shopee/connect" hidden>Autorizar loja</a><button id="demo" class="secondary" type="button">Ver dados de exemplo</button></div></div>
       </section>
     </div>
   </main>
