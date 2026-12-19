@@ -37,3 +37,24 @@ npm test
 Os testes usam respostas simuladas para verificar a assinatura, a renovação concorrente e o fluxo do relatório. Confira permissões e campos com dados da sua loja na primeira consulta.
 
 [Guia de autorização da Shopee](https://open.shopee.com/developer-guide/20) · [Referência de métricas diárias de campanhas de produto](https://open.shopee.com/documents/v2/v2.ads.get_product_campaign_daily_performance)
+
+## Painel privado no Cloudflare
+
+O Worker de produção `gabits-ads-live` é separado do site usado na avaliação. Ele usa
+um Durable Object SQLite por loja para guardar a autorização e serializar a renovação
+de tokens. A integração usa o fluxo de autorização da Open Platform Brasil.
+
+1. Em **Settings → Variables and Secrets** do Worker de produção, configure
+   `SHOPEE_SHOP_ID` (ID da loja, distinto do Partner ID), a nova chave de produção
+   em `SHOPEE_PARTNER_KEY` como **Secret**, e uma senha privada de pelo menos
+   16 caracteres em `APP_PASSWORD` também como **Secret**. O usuário é `gabits-admin`.
+2. Na Shopee Open Platform, cadastre `https://gabits-ads-live.gabitsdesign.workers.dev`
+   em **Live Redirect URL Domain**. O retorno completo é
+   `https://gabits-ads-live.gabitsdesign.workers.dev/api/shopee/callback`.
+3. Abra o [painel privado](https://gabits-ads-live.gabitsdesign.workers.dev/), entre,
+   clique em **Autorizar loja** e confirme com a conta da loja configurada.
+4. De volta ao painel, use **Consultar Shopee** para validar campanhas e catálogo.
+
+O Worker de produção usa a configuração `nodejs_compat` e a origem oficial BR da
+Shopee. O ambiente Sandbox pode usar um backend independente. O endereço do painel
+de avaliação continua disponível para a conta de revisão com dados de exemplo.

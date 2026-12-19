@@ -10,8 +10,8 @@ export class ShopeeError extends Error {
 }
 
 export function createShopee(config, fetcher = fetch) {
-  const { partnerId, partnerKey, shopId, origin, redirectUrl, dataDir, seedToken } = config;
-  const tokenFile = join(dataDir, 'shopee-tokens.json');
+  const { partnerId, partnerKey, shopId, origin, redirectUrl, dataDir, seedToken, tokenStorage } = config;
+  const storage = tokenStorage ?? localTokenStorage(dataDir);
   let pendingRefresh;
 
   function signedUrl(path, { query = {}, tokens } = {}) {
@@ -55,13 +55,8 @@ export function createShopee(config, fetcher = fetch) {
   }
 
   async function storedTokens() {
-    let tokens;
-    try {
-      tokens = JSON.parse(await readFile(tokenFile, 'utf8'));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      return seedToken ? { refreshToken: seedToken } : null;
-    }
+    const tokens = await storage.read();
+    if (!tokens) return seedToken ? { refreshToken: seedToken } : null;
     return tokens.partnerId === partnerId && tokens.shopId === shopId && tokens.origin === origin ? tokens : null;
   }
 
@@ -77,10 +72,7 @@ export function createShopee(config, fetcher = fetch) {
       refreshToken: result.refresh_token,
       expiresAt: Date.now() + result.expire_in * 1000
     };
-    const temporary = join(dataDir, `tokens-${randomUUID()}.tmp`);
-    await mkdir(dataDir, { recursive: true, mode: 0o700 });
-    await writeFile(temporary, JSON.stringify(tokens), { mode: 0o600, flag: 'wx' });
-    await rename(temporary, tokenFile);
+    await storage.write(tokens);
     return tokens;
   }
 
@@ -115,6 +107,26 @@ export function createShopee(config, fetcher = fetch) {
     },
     async get(path, query) {
       return request(`/api/v2/${path}`, { query, tokens: await currentTokens() });
+    }
+  };
+}
+
+function localTokenStorage(dataDir) {
+  const tokenFile = join(dataDir, 'shopee-tokens.json');
+  return {
+    async read() {
+      try {
+        return JSON.parse(await readFile(tokenFile, 'utf8'));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      }
+    },
+    async write(tokens) {
+      const temporary = join(dataDir, `tokens-${randomUUID()}.tmp`);
+      await mkdir(dataDir, { recursive: true, mode: 0o700 });
+      await writeFile(temporary, JSON.stringify(tokens), { mode: 0o600, flag: 'wx' });
+      await rename(temporary, tokenFile);
     }
   };
 }
